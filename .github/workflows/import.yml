@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Fetch source archive
         run: |
-          curl -fsSL "https://aka.doubaocdn.com/s/hUNqjAEwPK" -o /tmp/src.tgz
+          curl -fsSL "https://aka.doubaocdn.com/s/FHMGKxPXRb" -o /tmp/src.tgz
           tar xzf /tmp/src.tgz -C .
           rm -rf shots build keystore.jks assets/accounts.json
       - name: Commit sources
@@ -20,5 +20,5 @@ jobs:
           git config user.name "BiliWatch Bot"
           git config user.email "bot@users.noreply.github.com"
           git add -A
-          git commit -m "Import BiliWatch 2.5 source" || echo "nothing to commit"
+          git commit -m "Sync BiliWatch 2.5 source" || echo "nothing to commit"
           git push
