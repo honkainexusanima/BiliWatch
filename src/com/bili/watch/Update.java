@@ -142,14 +142,20 @@ public final class Update {
     private static void dialog(final Activity a, final Info info, boolean manual) {
         String notes = info.notes == null ? "" : info.notes.trim();
         if (notes.isEmpty()) notes = "包含问题修复与体验改进。";
-        String text = "当前版本 " + myName(a) + " → " + info.name
+        String text = "当前 " + myName(a) + " → " + info.name
                 + "\n\n新功能：\n" + notes
                 + (info.size > 0 ? "\n\n安装包 " + (info.size / 1024) + " KB" : "");
+        TextView tv = new TextView(a);
+        tv.setText(text);
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.sp(a, 9));
+        tv.setTextColor(Ui.TEXT);
+        tv.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
+        tv.setMaxLines(9);
+        tv.setMovementMethod(new ScrollingMovementMethod());
         new AlertDialog.Builder(a)
                 .setTitle("发现新版本 " + info.name)
-                .setMessage(text)
-                .setPositiveButton("下载并安装", (d, w) -> download(a, info))
-                .setNeutralButton("项目主页", (d, w) -> openUrl(a, PROJECT))
+                .setView(tv)
+                .setPositiveButton("下载", (d, w) -> download(a, info))
                 .setNegativeButton("稍后", null)
                 .show();
     }
