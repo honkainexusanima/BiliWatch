@@ -147,6 +147,7 @@ public class DynamicsActivity extends Activity {
             stat.addView(up);
         }
         card.addView(stat);
+        card.setOnClickListener(v -> startActivity(DynamicDetailActivity.intent(this, d.id)));
         return card;
     }
 

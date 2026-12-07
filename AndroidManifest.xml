@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bili.watch"
-    android:versionCode="26"
-    android:versionName="2.6">
+    android:versionCode="27"
+    android:versionName="2.7">
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="33" />
@@ -72,6 +72,10 @@
             <activity android:name=".CacheActivity" android:exported="true" />
         <activity android:name=".UpStatActivity" android:exported="false" />
         <activity android:name=".DynamicsActivity" android:exported="false" />
+        <activity android:name=".RankActivity" android:exported="false" />
+        <activity android:name=".BangumiDetailActivity" android:exported="false" />
+        <activity android:name=".DynamicDetailActivity" android:exported="false" />
+        <activity android:name=".ReplyInfoActivity" android:exported="false" />
         <activity android:name=".ChatActivity" android:exported="false" />
         <provider
             android:name=".ExtFileProvider"

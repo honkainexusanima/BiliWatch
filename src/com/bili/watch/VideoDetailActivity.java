@@ -261,7 +261,13 @@ public class VideoDetailActivity extends Activity {
             return;
         }
         for (Models.Comment c : comments.list) {
-            box.addView(Cards.comment(this, c), Cards.fullWidth(this, 4));
+            View row = Cards.comment(this, c);
+            final Models.Comment cm = c;
+            row.setOnLongClickListener(v -> {
+                startActivity(ReplyInfoActivity.intent(this, cm.oid, cm.rpid, cm.name));
+                return true;
+            });
+            box.addView(row, Cards.fullWidth(this, 4));
         }
         if (!comments.end && comments.next > 0) {
             TextView more = Ui.button(this, "查看更多评论");
@@ -388,33 +394,107 @@ public class VideoDetailActivity extends Activity {
             Ui.toast(this, "已经在收藏夹里了");
             return;
         }
-        favBtn.setText("处理中…");
+        if (!Net.logged()) {
+            needLogin();
+            return;
+        }
+        favBtn.setText("读取收藏夹…");
         Ui.bg(() -> {
             long mid = 0;
             try {
                 mid = Long.parseLong(Prefs.get("DedeUserID"));
             } catch (Throwable ignored) {
             }
-            if (mid <= 0) {
-                Ui.ui(() -> {
-                    favBtn.setText("收藏");
-                    Ui.toast(this, "账号信息缺失，请重新登录");
+            java.util.List<Models.Item> folders = null;
+            String err = null;
+            try {
+                folders = BiliApi.favoriteFolders(mid);
+            } catch (Throwable t) {
+                err = t.getMessage();
+            }
+            final java.util.List<Models.Item> fs = folders;
+            final String e = err;
+            Ui.ui(() -> {
+                favBtn.setText(faved ? "已收藏" : "收藏");
+                if (e != null) {
+                    Ui.toast(this, "读取失败：" + e);
+                    return;
+                }
+                if (fs == null || fs.isEmpty()) {
+                    askNewFolder(null);
+                    return;
+                }
+                String[] names = new String[fs.size() + 1];
+                for (int i = 0; i < fs.size(); i++) {
+                    names[i] = fs.get(i).title + "（" + fs.get(i).count + "）";
+                }
+                names[fs.size()] = "＋ 新建收藏夹";
+                Sheet.list(this, "收藏到哪个收藏夹", names, -1, which -> {
+                    if (which == fs.size()) {
+                        askNewFolder(fs);
+                    } else {
+                        favToFolder(fs.get(which));
+                    }
                 });
+            });
+        });
+    }
+
+    private void favToFolder(Models.Item folder) {
+        final long fid = folder.id;
+        final String name = folder.title;
+        Ui.bg(() -> {
+            String err = null;
+            try {
+                BiliApi.favTo(aid, fid);
+            } catch (Throwable t) {
+                err = t.getMessage();
+            }
+            final String e = err;
+            Ui.ui(() -> {
+                if (e != null) {
+                    Ui.toast(this, "收藏失败：" + e);
+                    return;
+                }
+                faved = true;
+                favBtn.setText("已收藏");
+                Ui.toast(this, "已收藏到「" + name + "」");
+            });
+        });
+    }
+
+    private void askNewFolder(final java.util.List<Models.Item> exist) {
+        final android.widget.EditText et = (android.widget.EditText) Sheet.field(this, "新建收藏夹名称");
+        LinearLayout wrap = Ui.col(this);
+        wrap.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), 0);
+        wrap.addView(et, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 34)));
+        Sheet.confirmView(this, "新建收藏夹", wrap, "创建", () -> {
+            final String title = et.getText().toString().trim();
+            if (title.isEmpty()) {
+                Ui.toast(this, "名称不能为空");
                 return;
             }
-            try {
-                BiliApi.fav(aid, mid);
-                faved = true;
+            Ui.bg(() -> {
+                long id = 0;
+                String err = null;
+                try {
+                    id = BiliApi.addFavFolder(title);
+                } catch (Throwable t) {
+                    err = t.getMessage();
+                }
+                final long fid = id;
+                final String e = err;
                 Ui.ui(() -> {
-                    favBtn.setText("已收藏");
-                    Ui.toast(this, "已收藏到默认收藏夹");
+                    if (e != null || fid <= 0) {
+                        Ui.toast(this, "新建失败：" + (e == null ? "未知错误" : e));
+                        return;
+                    }
+                    Models.Item it = new Models.Item();
+                    it.id = fid;
+                    it.title = title;
+                    favToFolder(it);
                 });
-            } catch (Throwable t) {
-                Ui.ui(() -> {
-                    favBtn.setText("收藏");
-                    Ui.toast(this, "收藏失败：" + t.getMessage());
-                });
-            }
+            });
         });
     }
 

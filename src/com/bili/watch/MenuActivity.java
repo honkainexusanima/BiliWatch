@@ -48,8 +48,10 @@ public class MenuActivity extends Activity {
             startActivity(i);
             finish();
         }));
-        list.addView(entry("热门", "排行与全站热门", () ->
+        list.addView(entry("热门", "全站热门视频", () ->
                 startActivity(FeedActivity.intent(this, "popular", "热门", 0, ""))));
+        list.addView(entry("排行榜", "全站 / 分区榜，按名次排列", () ->
+                startActivity(new Intent(this, RankActivity.class))));
         list.addView(entry("动态（图文）", "关注的人发的动态，可发图发动态", () ->
                 startActivity(new Intent(this, DynamicsActivity.class))));
         list.addView(entry("关注动态", "已关注 UP 的新投稿", () -> {
@@ -84,6 +86,8 @@ public class MenuActivity extends Activity {
                 startActivity(new Intent(this, HistoryActivity.class))));
         list.addView(entry("我的关注", "关注的 UP 主", () ->
                 startActivity(FeedActivity.intent(this, "follow", "我的关注", mid(), ""))));
+        list.addView(entry("我的粉丝", "关注我的人", () ->
+                startActivity(FeedActivity.intent(this, "fans", "我的粉丝", mid(), ""))));
         list.addView(entry("关注分组", "按分组查看关注的人", () ->
                 startActivity(FeedActivity.intent(this, "followtags", "关注分组", 0, ""))));
 

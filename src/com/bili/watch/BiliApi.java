@@ -189,8 +189,13 @@ public final class BiliApi {
     }
 
     public static List<Models.Video> ranking() throws IOException {
+        return ranking(0);
+    }
+
+    /** 分区排行：rid 0=全站，1=动画 3=音乐 4=游戏 188=科技 160=生活 181=影视 36=知识 119=鬼畜。 */
+    public static List<Models.Video> ranking(int rid) throws IOException {
         Net.ensureDevice();
-        JSONObject d = data(Net.get(RANK + "?rid=0&type=all"));
+        JSONObject d = data(Net.get(RANK + "?rid=" + rid + "&type=all"));
         List<Models.Video> out = new ArrayList<>();
         JSONArray list = d.optJSONArray("list");
         if (list != null) {
@@ -419,6 +424,30 @@ public final class BiliApi {
         return info;
     }
 
+    private static Models.Comment parseComment(JSONObject o, long oid) {
+        Models.Comment c = new Models.Comment();
+        JSONObject m = o.optJSONObject("member");
+        if (m != null) {
+            c.name = plain(m.optString("uname", ""));
+            c.face = url(m.optString("avatar", ""));
+        }
+        JSONObject content = o.optJSONObject("content");
+        if (content != null) {
+            c.message = content.optString("message", "");
+            JSONArray pics = content.optJSONArray("pictures");
+            for (int i = 0; pics != null && i < pics.length(); i++) {
+                JSONObject p = pics.optJSONObject(i);
+                if (p != null) c.pics.add(url(p.optString("img_src", "")));
+            }
+        }
+        c.like = o.optLong("like", 0);
+        c.ctime = o.optLong("ctime", 0);
+        c.replies = o.optInt("rcount", 0);
+        c.rpid = o.optLong("rpid", 0);
+        c.oid = oid;
+        return c;
+    }
+
     public static Models.CommentPage comments(long aid, int next) throws IOException {
         String u = REPLY + "?type=1&oid=" + aid + "&mode=3&next=" + next + "&ps=20";
         JSONObject d = data(Net.get(u));
@@ -428,20 +457,7 @@ public final class BiliApi {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.optJSONObject(i);
                 if (o == null) continue;
-                Models.Comment c = new Models.Comment();
-                JSONObject m = o.optJSONObject("member");
-                if (m != null) {
-                    c.name = m.optString("uname", "");
-                    c.face = url(m.optString("avatar", ""));
-                }
-                JSONObject content = o.optJSONObject("content");
-                if (content != null) c.message = content.optString("message", "");
-                c.like = o.optLong("like", 0);
-                c.ctime = o.optLong("ctime", 0);
-                c.replies = o.optInt("rcount", 0);
-                c.rpid = o.optLong("rpid", 0);
-                c.oid = aid;
-                page.list.add(c);
+                page.list.add(parseComment(o, aid));
             }
         }
         JSONObject cursor = d.optJSONObject("cursor");
@@ -490,6 +506,155 @@ public final class BiliApi {
     private static void check(JSONObject r) throws IOException {
         int code = r.optInt("code", -1);
         if (code != 0) throw new IOException(Net.codeMessage(code));
+    }
+
+
+    /* ---------------- 2.7 补充 ---------------- */
+
+    /** 粉丝列表。 */
+    public static List<Models.Item> fans(long mid, int pn) throws IOException {
+        JSONObject r = Net.get(Net.API + "/x/relation/fans?vmid=" + mid + "&pn=" + pn + "&ps=20&order=desc");
+        List<Models.Item> out = new ArrayList<>();
+        JSONObject d = r.optJSONObject("data");
+        JSONArray list = d == null ? null : d.optJSONArray("list");
+        if (list == null) return out;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject o = list.optJSONObject(i);
+            if (o == null) continue;
+            Models.Item it = new Models.Item();
+            it.id = o.optLong("mid", 0);
+            it.title = plain(o.optString("uname", ""));
+            it.sub = plain(o.optString("sign", ""));
+            it.cover = url(o.optString("face", ""));
+            it.key = "up";
+            out.add(it);
+        }
+        return out;
+    }
+
+    private static JSONObject pgcData(JSONObject r) throws IOException {
+        JSONObject d = r.optJSONObject("result");
+        if (d == null) d = r.optJSONObject("data");
+        if (d == null) {
+            int code = r.optInt("code", -1);
+            throw new IOException(code == 0 ? "接口未返回数据" : Net.codeMessage(code));
+        }
+        return d;
+    }
+
+    /** 番剧详情：返回剧集（作为 Item，key 存 bvid|cid|ep_id）。 */
+    public static Models.Item bangumiDetail(long seasonId) throws IOException {
+        JSONObject r = Net.get(Net.API + "/pgc/view/web/season?season_id=" + seasonId);
+        JSONObject d = pgcData(r);
+        Models.Item show = new Models.Item();
+        show.id = seasonId;
+        show.title = plain(d.optString("title", ""));
+        show.sub = plain(d.optString("evaluate", ""));
+        show.cover = url(d.optString("cover", ""));
+        JSONObject stat = d.optJSONObject("stat");
+        if (stat != null) show.count = stat.optInt("favorites", 0);
+        show.key = String.valueOf(stat == null ? 0 : stat.optInt("views", 0));
+        JSONObject newEp = d.optJSONObject("new_ep");
+        if (newEp != null) show.sub = plain(newEp.optString("index_show", "")) + " · " + show.sub;
+        return show;
+    }
+
+    /** 番剧剧集列表。 */
+    public static List<Models.Item> bangumiEpisodes(long seasonId) throws IOException {
+        JSONObject r = Net.get(Net.API + "/pgc/view/web/season?season_id=" + seasonId);
+        JSONObject d = pgcData(r);
+        List<Models.Item> out = new ArrayList<>();
+        JSONArray eps = d.optJSONArray("episodes");
+        if (eps == null) return out;
+        for (int i = 0; i < eps.length(); i++) {
+            JSONObject o = eps.optJSONObject(i);
+            if (o == null) continue;
+            Models.Item it = new Models.Item();
+            it.id = o.optLong("id", 0);
+            it.title = plain(o.optString("share_copy", o.optString("title", "第" + (i + 1) + "话")));
+            it.key = o.optString("bvid", "") + "|" + o.optLong("cid", 0) + "|" + it.id;
+            it.sub = plain(o.optString("long_title", ""));
+            it.cover = url(o.optString("cover", ""));
+            out.add(it);
+        }
+        return out;
+    }
+
+    /** 追番 / 取消追番。 */
+    public static void followBangumi(long seasonId, boolean on) throws IOException {
+        String csrf = Prefs.get("bili_jct");
+        String path = on ? "/pgc/web/follow/add" : "/pgc/web/follow/del";
+        JSONObject r = Net.postQuery(Net.API + path + "?season_id=" + seasonId + "&csrf=" + csrf);
+        check(r);
+    }
+
+    /** 动态详情。 */
+    public static Models.Dynamic dynamicDetail(long dynId) throws IOException {
+        JSONObject r = Net.get(Net.API + "/x/polymer/web-dynamic/v1/detail?id=" + dynId
+                + "&features=itemOpusStyle");
+        JSONObject d = data(r);
+        JSONObject item = d.optJSONObject("item");
+        if (item == null) throw new IOException("动态不存在");
+        return parseDynamic(item);
+    }
+
+    /** 动态评论区（type=11 为动态）。 */
+    public static Models.CommentPage dynamicComments(long dynId, int next) throws IOException {
+        JSONObject d = data(Net.get(REPLY.replace("/reply/main", "/reply/main")
+                + "?type=11&oid=" + dynId + "&mode=3&next=" + next + "&ps=20"));
+        Models.CommentPage page = new Models.CommentPage();
+        JSONArray arr = d.optJSONArray("replies");
+        for (int i = 0; arr != null && i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o != null) page.list.add(parseComment(o, dynId));
+        }
+        JSONObject cursor = d.optJSONObject("cursor");
+        if (cursor != null) {
+            page.next = cursor.optInt("next", 0);
+            page.end = cursor.optBoolean("is_end", true);
+        }
+        return page;
+    }
+
+    /** 动态点赞。 */
+    public static void likeDynamic(long dynId, boolean on) throws IOException {
+        String csrf = Prefs.get("bili_jct");
+        JSONObject r = Net.postQuery(Net.API + "/x/dynamic/feed/dyn/thumb?dyn_id=" + dynId
+                + "&up=0&csrf=" + csrf);
+        check(r);
+    }
+
+    /** 楼中楼：某条根评论下的回复。 */
+    public static List<Models.Comment> replyReplies(long oid, long root, int pn) throws IOException {
+        JSONObject r = Net.get(Net.API + "/x/v2/reply/reply?oid=" + oid + "&root=" + root
+                + "&pn=" + pn + "&ps=20&type=1");
+        JSONObject d = r.optJSONObject("data");
+        List<Models.Comment> out = new ArrayList<>();
+        JSONArray reps = d == null ? null : d.optJSONArray("replies");
+        if (reps == null) return out;
+        for (int i = 0; i < reps.length(); i++) {
+            JSONObject o = reps.optJSONObject(i);
+            if (o == null) continue;
+            out.add(parseComment(o, oid));
+        }
+        return out;
+    }
+
+    /** 新建收藏夹。 */
+    public static long addFavFolder(String title) throws IOException {
+        String csrf = Prefs.get("bili_jct");
+        JSONObject r = Net.postQuery(Net.API + "/x/v3/fav/folder/add?title=" + Net.enc(title)
+                + "&privacy=0&csrf=" + csrf);
+        JSONObject d = data(r);
+        return d.optLong("id", 0);
+    }
+
+    /** 收藏到指定收藏夹。 */
+    public static void favTo(long aid, long fid) throws IOException {
+        String csrf = Prefs.get("bili_jct");
+        JSONObject r = Net.postQuery(Net.API + "/x/v3/fav/resource/deal?rid=" + aid + "&type=2"
+                + "&add_media_ids=" + fid + "&del_media_ids=&csrf=" + csrf);
+        check(r);
     }
 
     /* ---------------- 扫码登录（TV 端票据） ---------------- */
@@ -695,59 +860,65 @@ public final class BiliApi {
         for (int i = 0; items != null && i < items.length(); i++) {
             JSONObject o = items.optJSONObject(i);
             if (o == null) continue;
-            Models.Dynamic dy = new Models.Dynamic();
-            dy.id = Long.parseLong(o.optString("id_str", "0").isEmpty() ? "0" : o.optString("id_str", "0"));
-            JSONObject mods = o.optJSONObject("modules");
-            JSONObject author = mods == null ? null : mods.optJSONObject("module_author");
-            if (author != null) {
-                dy.name = plain(author.optString("name", ""));
-                dy.face = url(author.optString("face", ""));
-                dy.mid = author.optLong("mid", 0);
-                dy.ctime = author.optLong("pub_ts", 0);
-            }
-            JSONObject md = mods == null ? null : mods.optJSONObject("module_dynamic");
-            JSONObject desc = md == null ? null : md.optJSONObject("desc");
-            if (desc != null) dy.text = plain(desc.optString("text", ""));
-            JSONObject major = md == null ? null : md.optJSONObject("major");
-            if (dy.text.isEmpty() && major != null) {
-                JSONObject archive = major.optJSONObject("archive");
-                if (archive != null) {
-                    String title = plain(archive.optString("title", ""));
-                    String adesc = plain(archive.optString("desc", ""));
-                    dy.text = adesc.isEmpty() ? title : (title + "\n" + adesc);
-                    String cover = url(archive.optString("cover", ""));
-                    if (!cover.isEmpty()) dy.pics.add(cover);
-                }
-                JSONObject opus = major.optJSONObject("opus");
-                if (opus != null && dy.text.isEmpty()) {
-                    JSONObject summary = opus.optJSONObject("summary");
-                    if (summary != null) dy.text = plain(summary.optString("text", ""));
-                    JSONArray pics = opus.optJSONArray("pics");
-                    for (int p = 0; pics != null && p < pics.length(); p++) {
-                        JSONObject pic = pics.optJSONObject(p);
-                        if (pic == null) continue;
-                        String src = url(pic.optString("url", ""));
-                        if (!src.isEmpty()) dy.pics.add(src);
-                    }
-                }
-            }
-            JSONObject draw = major == null ? null : major.optJSONObject("draw");
-            JSONArray its = draw == null ? null : draw.optJSONArray("items");
-            for (int p = 0; its != null && p < its.length(); p++) {
-                JSONObject it = its.optJSONObject(p);
-                if (it == null) continue;
-                String src = url(it.optString("src", ""));
-                if (!src.isEmpty()) dy.pics.add(src);
-            }
-            JSONObject stat = o.optJSONObject("stat");
-            if (stat != null) {
-                dy.likes = stat.optInt("like", 0);
-                dy.comments = stat.optInt("comment", 0);
-                dy.forwards = stat.optInt("forward", 0);
-            }
-            out.add(dy);
+            Models.Dynamic dy = parseDynamic(o);
+            if (dy == null) continue;
         }
         return out;
+    }
+
+    /** 解析一条动态（feed 与详情共用）。 */
+    private static Models.Dynamic parseDynamic(JSONObject o) throws IOException {
+        Models.Dynamic dy = new Models.Dynamic();
+        dy.id = Long.parseLong(o.optString("id_str", "0").isEmpty() ? "0" : o.optString("id_str", "0"));
+        JSONObject mods = o.optJSONObject("modules");
+        JSONObject author = mods == null ? null : mods.optJSONObject("module_author");
+        if (author != null) {
+            dy.name = plain(author.optString("name", ""));
+            dy.face = url(author.optString("face", ""));
+            dy.mid = author.optLong("mid", 0);
+            dy.ctime = author.optLong("pub_ts", 0);
+        }
+        JSONObject md = mods == null ? null : mods.optJSONObject("module_dynamic");
+        JSONObject desc = md == null ? null : md.optJSONObject("desc");
+        if (desc != null) dy.text = plain(desc.optString("text", ""));
+        JSONObject major = md == null ? null : md.optJSONObject("major");
+        if (dy.text.isEmpty() && major != null) {
+            JSONObject archive = major.optJSONObject("archive");
+            if (archive != null) {
+                String title = plain(archive.optString("title", ""));
+                String adesc = plain(archive.optString("desc", ""));
+                dy.text = adesc.isEmpty() ? title : (title + "\n" + adesc);
+                String cover = url(archive.optString("cover", ""));
+                if (!cover.isEmpty()) dy.pics.add(cover);
+            }
+            JSONObject opus = major.optJSONObject("opus");
+            if (opus != null && dy.text.isEmpty()) {
+                JSONObject summary = opus.optJSONObject("summary");
+                if (summary != null) dy.text = plain(summary.optString("text", ""));
+                JSONArray pics = opus.optJSONArray("pics");
+                for (int p = 0; pics != null && p < pics.length(); p++) {
+                    JSONObject pic = pics.optJSONObject(p);
+                    if (pic == null) continue;
+                    String src = url(pic.optString("url", ""));
+                    if (!src.isEmpty()) dy.pics.add(src);
+                }
+            }
+        }
+        JSONObject draw = major == null ? null : major.optJSONObject("draw");
+        JSONArray its = draw == null ? null : draw.optJSONArray("items");
+        for (int p = 0; its != null && p < its.length(); p++) {
+            JSONObject it = its.optJSONObject(p);
+            if (it == null) continue;
+            String src = url(it.optString("src", ""));
+            if (!src.isEmpty()) dy.pics.add(src);
+        }
+        JSONObject stat = o.optJSONObject("stat");
+        if (stat != null) {
+            dy.likes = stat.optInt("like", 0);
+            dy.comments = stat.optInt("comment", 0);
+            dy.forwards = stat.optInt("forward", 0);
+        }
+        return dy;
     }
 
     public static long publishDynamic(String text, JSONArray pics) throws IOException {

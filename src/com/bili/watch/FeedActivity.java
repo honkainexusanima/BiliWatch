@@ -64,6 +64,8 @@ public class FeedActivity extends Activity {
     private String titleOf(String m) {
         switch (m) {
             case "popular": return "热门";
+            case "ranking": return "排行榜";
+            case "fans": return "粉丝";
             case "precious": return "入站必刷";
             case "live": return "推荐直播";
             case "history": return "历史记录";
@@ -112,6 +114,16 @@ public class FeedActivity extends Activity {
             try {
                 switch (mode) {
                     case "popular": got.addAll(BiliApi.popular(target)); break;
+                    case "ranking": {
+                        int rid = 0;
+                        try {
+                            rid = Integer.parseInt(kind == null || kind.isEmpty() ? "0" : kind);
+                        } catch (Throwable ignored) {
+                        }
+                        got.addAll(BiliApi.ranking(rid));
+                        break;
+                    }
+                    case "fans": got.addAll(BiliApi.fans(id, target)); break;
                     case "precious": got.addAll(BiliApi.precious(target)); break;
                     case "live": got.addAll(BiliApi.liveList(target)); break;
                     case "history": got.addAll(BiliApi.history()); break;
@@ -214,7 +226,10 @@ public class FeedActivity extends Activity {
                 showMessage(it);
                 break;
             case "bangumi":
-                Ui.toast(this, it.title + "（" + it.sub + "）");
+                startActivity(BangumiDetailActivity.intent(this, it.id, it.title));
+                break;
+            case "fans":
+                startActivity(intent(this, "up", it.title, it.id, ""));
                 break;
             case "sessions":
                 startActivity(ChatActivity.intent(this, it.id, it.title));

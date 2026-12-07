@@ -376,8 +376,12 @@ public class MainActivity extends Activity {
             LinearLayout stats = Ui.row(this);
             stats.setBackground(Ui.glass(this, 14));
             have(stats, 8);
-            stats.addView(stat("关注", Ui.num(u.following)), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            stats.addView(stat("粉丝", Ui.num(u.follower)), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            View fw = stat("关注", Ui.num(u.following));
+            fw.setOnClickListener(v -> startActivity(FeedActivity.intent(this, "follow", "我的关注", u.mid, "")));
+            stats.addView(fw, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            View fs = stat("粉丝", Ui.num(u.follower));
+            fs.setOnClickListener(v -> startActivity(FeedActivity.intent(this, "fans", "我的粉丝", u.mid, "")));
+            stats.addView(fs, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             stats.addView(stat("硬币", String.valueOf(u.coin)), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             list.addView(stats, Cards.fullWidth(this, 6));
         }
