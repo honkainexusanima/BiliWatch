@@ -1,0 +1,307 @@
+package com.bili.watch;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.provider.Settings;
+import android.text.method.ScrollingMovementMethod;
+import android.view.Gravity;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.security.MessageDigest;
+
+/** 检查更新：读 GitHub 上的公开 update.json，比版本号，下载后校验大小/SHA-256 交给安装器。 */
+public final class Update {
+    private static final String API =
+            "https://api.github.com/repos/honkainexusanima/BiliWatch-update/contents/update.json?ref=main";
+    private static final String RAW =
+            "https://raw.githubusercontent.com/honkainexusanima/BiliWatch-update/main/update.json";
+    private static final String PROJECT = "https://github.com/honkainexusanima/BiliWatch";
+    private static final long INTERVAL = 3L * 24 * 3600 * 1000;
+
+    private Update() {
+    }
+
+    public interface Callback {
+        void onResult(Info info, String error);
+    }
+
+    public static final class Info {
+        public int code;
+        public String name = "";
+        public String github = "";
+        public String doubao = "";
+        public String notes = "";
+        public String sha = "";
+        public long size;
+    }
+
+    /** 拿到当前安装包的 versionCode。 */
+    public static int myCode(Activity a) {
+        try {
+            return a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionCode;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    public static String myName(Activity a) {
+        try {
+            return a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionName;
+        } catch (Throwable t) {
+            return "0";
+        }
+    }
+
+    public static void check(Activity a, Callback cb) {
+        Ui.bg(() -> {
+            Info info = null;
+            String error = null;
+            try {
+                String body = null;
+                Exception first = null;
+                try {
+                    body = fetch(API, "application/vnd.github.raw+json");
+                } catch (Exception e) {
+                    first = e;
+                }
+                if (body == null || !body.trim().startsWith("{")) {
+                    try {
+                        body = fetch(RAW + "?t=" + System.currentTimeMillis(), "application/json");
+                    } catch (Exception e) {
+                        if (first != null) throw first;
+                        throw e;
+                    }
+                }
+                JSONObject o = new JSONObject(body);
+                info = new Info();
+                info.code = o.optInt("versionCode", 0);
+                info.name = o.optString("versionName", "");
+                String legacy = o.optString("apkUrl", "");
+                info.github = o.optString("apkUrlGithub", legacy);
+                info.doubao = o.optString("apkUrlDoubao", legacy);
+                info.notes = o.optString("notes", "");
+                info.size = o.optLong("size", 0);
+                info.sha = o.optString("sha256", "");
+                if (info.code <= 0 || info.name.isEmpty()
+                        || (info.github.isEmpty() && info.doubao.isEmpty())) {
+                    throw new Exception("更新清单字段不完整");
+                }
+            } catch (Exception e) {
+                error = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            final Info fi = info;
+            final String fe = error;
+            Ui.ui(() -> cb.onResult(fi, fe));
+        });
+    }
+
+    /** 启动时静默检查，3 天内只查一次；有新版本才弹窗。 */
+    public static void auto(final Activity a) {
+        long at = 0;
+        try {
+            at = Long.parseLong(Prefs.get("update_at", "0"));
+        } catch (Throwable ignored) {
+        }
+        if (System.currentTimeMillis() - at < INTERVAL) return;
+        Prefs.set("update_at", String.valueOf(System.currentTimeMillis()));
+        check(a, (info, error) -> {
+            if (info == null || info.code <= myCode(a)) return;
+            dialog(a, info, false);
+        });
+    }
+
+    public static void manual(Activity a) {
+        Ui.toast(a, "正在通过 GitHub 检查更新…");
+        check(a, (info, error) -> {
+            if (info == null) {
+                alert(a, "检查更新失败", (error == null ? "无法读取更新清单" : error)
+                        + "\n\n请确认手表已联网后重试。");
+                return;
+            }
+            if (info.code <= myCode(a)) {
+                alert(a, "已是最新版本", "当前版本 " + myName(a)
+                        + "\nGitHub 最新版本 " + info.name
+                        + "\n\n" + (info.notes == null ? "" : info.notes.trim()));
+                return;
+            }
+            dialog(a, info, true);
+        });
+    }
+
+    private static void dialog(final Activity a, final Info info, boolean manual) {
+        String notes = info.notes == null ? "" : info.notes.trim();
+        if (notes.isEmpty()) notes = "包含问题修复与体验改进。";
+        String text = "当前版本 " + myName(a) + " → " + info.name
+                + "\n\n新功能：\n" + notes
+                + (info.size > 0 ? "\n\n安装包 " + (info.size / 1024) + " KB" : "");
+        new AlertDialog.Builder(a)
+                .setTitle("发现新版本 " + info.name)
+                .setMessage(text)
+                .setPositiveButton("下载并安装", (d, w) -> download(a, info))
+                .setNeutralButton("项目主页", (d, w) -> openUrl(a, PROJECT))
+                .setNegativeButton("稍后", null)
+                .show();
+    }
+
+    private static void alert(Activity a, String title, String msg) {
+        TextView tv = new TextView(a);
+        tv.setText(msg);
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.sp(a, 9));
+        tv.setTextColor(Ui.TEXT);
+        tv.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
+        tv.setMaxLines(14);
+        tv.setMovementMethod(new ScrollingMovementMethod());
+        new AlertDialog.Builder(a).setTitle(title).setView(tv)
+                .setPositiveButton("知道了", null).show();
+    }
+
+    private static void openUrl(Activity a, String url) {
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Throwable t) {
+            Ui.toast(a, "没有可用的浏览器");
+        }
+    }
+
+    private static void download(final Activity a, final Info info) {
+        Ui.toast(a, "开始下载 " + info.name + " 安装包…");
+        Ui.bg(() -> {
+            String err = null;
+            File apk = null;
+            try {
+                byte[] data = null;
+                Exception first = null;
+                if (!info.github.isEmpty()) {
+                    try {
+                        data = fetchBytes(info.github);
+                    } catch (Exception e) {
+                        first = e;
+                    }
+                }
+                if (data == null && !info.doubao.isEmpty()) {
+                    try {
+                        data = fetchBytes(info.doubao);
+                    } catch (Exception e) {
+                        if (first != null) {
+                            err = "GitHub 下载失败，备用源也失败：" + e.getMessage();
+                        } else {
+                            err = e.getMessage();
+                        }
+                    }
+                }
+                if (data == null) throw new Exception(err == null ? "下载链接为空" : err);
+                if (info.size > 0 && data.length != info.size) {
+                    throw new Exception("安装包大小不符（" + data.length + " / " + info.size + "）");
+                }
+                if (!info.sha.isEmpty()) {
+                    String got = sha256(data);
+                    if (!got.equalsIgnoreCase(info.sha)) throw new Exception("SHA-256 校验失败");
+                }
+                File dir = new File(a.getFilesDir(), "ext");
+                if (!dir.exists() && !dir.mkdirs()) throw new Exception("无法创建下载目录");
+                File out = new File(dir, "BiliWatch-" + info.name.replaceAll("[^0-9A-Za-z._-]", "_") + ".apk");
+                FileOutputStream fos = new FileOutputStream(out);
+                fos.write(data);
+                fos.close();
+                apk = out;
+            } catch (Exception e) {
+                err = e.getMessage() == null ? e.toString() : e.getMessage();
+            }
+            final File f = apk;
+            final String fe = err;
+            Ui.ui(() -> {
+                if (f == null) {
+                    alert(a, "下载失败", fe == null ? "未知错误" : fe);
+                    return;
+                }
+                install(a, f);
+            });
+        });
+    }
+
+    private static void install(Activity a, File apk) {
+        if (android.os.Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
+            Ui.toast(a, "请允许安装未知应用后，再点一次检查更新");
+            try {
+                a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + a.getPackageName())));
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
+        try {
+            Uri uri = ExtFileProvider.uriFor(apk);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            a.startActivity(i);
+        } catch (Throwable t) {
+            Ui.toast(a, "打不开安装器，请到文件管理器安装：" + apk.getName());
+        }
+    }
+
+    private static byte[] fetchBytes(String url) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(30000);
+            conn.setInstanceFollowRedirects(true);
+            conn.setRequestProperty("User-Agent", "BiliWatch-Updater");
+            conn.setRequestProperty("Accept", "application/vnd.android.package-archive,*/*");
+            int code = conn.getResponseCode();
+            if (code != 200 && code != 206) throw new Exception("下载 HTTP " + code);
+            InputStream in = conn.getInputStream();
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            in.close();
+            return bos.toByteArray();
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String fetch(String url, String accept) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setConnectTimeout(12000);
+            conn.setReadTimeout(12000);
+            conn.setRequestProperty("Accept", accept);
+            conn.setRequestProperty("User-Agent", "BiliWatch-Update");
+            conn.setRequestProperty("X-GitHub-Api-Version", "2022-11-28");
+            int code = conn.getResponseCode();
+            if (code != 200) throw new Exception("GitHub HTTP " + code);
+            InputStream in = conn.getInputStream();
+            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+            in.close();
+            return new String(bos.toByteArray(), "UTF-8");
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String sha256(byte[] data) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] d = md.digest(data);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : d) sb.append(String.format("%02x", b & 0xff));
+        return sb.toString();
+    }
+}
