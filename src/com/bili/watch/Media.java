@@ -147,6 +147,6 @@ public final class Media {
         wrap.setPadding(Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 6));
         android.view.View v = imageView(a, url, w, h);
         wrap.addView(v, new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
-        new AlertDialog.Builder(a).setView(wrap).setPositiveButton("关闭", null).show();
+        Sheet.view(a, "", wrap, "关闭", null);
     }
 }

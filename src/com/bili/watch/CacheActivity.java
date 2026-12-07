@@ -208,16 +208,11 @@ public class CacheActivity extends Activity {
             Ui.toast(this, "没有缓存可清");
             return;
         }
-        new AlertDialog.Builder(this)
-                .setTitle("清空缓存")
-                .setMessage("将删除 " + fs.size() + " 个离线视频文件")
-                .setPositiveButton("清空", (d, w) -> {
-                    for (File f : fs) f.delete();
-                    render();
-                    Ui.toast(this, "已清空");
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        Sheet.confirm(this, "清空缓存", "将删除 " + fs.size() + " 个离线视频文件", "清空", () -> {
+            for (File f : fs) f.delete();
+            render();
+            Ui.toast(this, "已清空");
+        });
     }
 
     private String sizeText(long bytes) {

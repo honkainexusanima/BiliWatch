@@ -719,27 +719,18 @@ public class PlayerActivity extends Activity {
         float[] values = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
         int checked = 2;
         for (int i = 0; i < values.length; i++) if (Math.abs(values[i] - speed) < 0.01f) checked = i;
-        new AlertDialog.Builder(this)
-                .setTitle("播放速度" + (Build.VERSION.SDK_INT < 23 ? "（系统低于 6.0 不支持）" : ""))
-                .setSingleChoiceItems(items, checked, (d, which) -> {
-                    applySpeed(values[which]);
-                    d.dismiss();
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        Sheet.list(this, "播放速度" + (Build.VERSION.SDK_INT < 23 ? "（系统低于 6.0 不支持）" : ""),
+                items, checked, which -> applySpeed(values[which]));
     }
 
     private void pickQuality() {
         final int[] values = {16, 32, 64};
         String[] items = {"360P 省流", "480P 均衡", "720P 清晰"};
         int checked = qn <= 16 ? 0 : (qn <= 32 ? 1 : 2);
-        new AlertDialog.Builder(this)
-                .setTitle("切换清晰度")
-                .setSingleChoiceItems(items, checked, (d, which) -> {
-                    qn = values[which];
-                    Prefs.setInt("quality", qn);
-                    d.dismiss();
-                    pendingSeek = player == null || !prepared ? 0 : player.getCurrentPosition();
+        Sheet.list(this, "切换清晰度", items, checked, which -> {
+            qn = values[which];
+            Prefs.setInt("quality", qn);
+            pendingSeek = player == null || !prepared ? 0 : player.getCurrentPosition();
                     releasePlayer();
                     info = null;
                     Ui.bg(() -> {
@@ -754,9 +745,7 @@ public class PlayerActivity extends Activity {
                             Ui.ui(() -> Ui.toast(this, "切换失败：" + t.getMessage()));
                         }
                     });
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        });
     }
 
     private void rotate() {

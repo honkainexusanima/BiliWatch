@@ -153,12 +153,7 @@ public final class Update {
         tv.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
         tv.setMaxLines(9);
         tv.setMovementMethod(new ScrollingMovementMethod());
-        new AlertDialog.Builder(a)
-                .setTitle("发现新版本 " + info.name)
-                .setView(tv)
-                .setPositiveButton("下载", (d, w) -> download(a, info))
-                .setNegativeButton("稍后", null)
-                .show();
+        Sheet.show(a, "发现新版本 " + info.name, tv, "下载", () -> download(a, info), "稍后", null);
     }
 
     private static void alert(Activity a, String title, String msg) {
@@ -169,8 +164,7 @@ public final class Update {
         tv.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
         tv.setMaxLines(14);
         tv.setMovementMethod(new ScrollingMovementMethod());
-        new AlertDialog.Builder(a).setTitle(title).setView(tv)
-                .setPositiveButton("知道了", null).show();
+        Sheet.view(a, title, tv, "知道了", null);
     }
 
     private static void openUrl(Activity a, String url) {

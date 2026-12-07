@@ -132,21 +132,19 @@ public class AccountsActivity extends Activity {
     }
 
     private void confirmRemove(int index, String name) {
-        new AlertDialog.Builder(this)
-                .setTitle("删除账号")
-                .setMessage("从本机移除「" + name + "」的登录信息？")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("删除", (d, i) -> {
-                    Accounts.remove(index);
-                    if (Accounts.list().isEmpty()) Net.logout();
-                    render();
-                }).show();
+        Sheet.confirm(this, "删除账号", "从本机移除「" + name + "」的登录信息？", "删除", () -> {
+            Accounts.remove(index);
+            if (Accounts.list().isEmpty()) Net.logout();
+            render();
+        });
     }
 
     private void showImportDialog() {
         EditText et = new EditText(this);
         et.setHint("粘贴 rebili.accounts JSON 或一整串 Cookie");
         et.setTextSize(9);
+        et.setBackground(Ui.stroke(0x14FFFFFF, 0x33FFFFFF, 10, this));
+        et.setGravity(Gravity.TOP | Gravity.START);
         et.setMinLines(3);
         et.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
         ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
@@ -159,15 +157,11 @@ public class AccountsActivity extends Activity {
         }
         ScrollView sc = new ScrollView(this);
         sc.addView(et);
-        new AlertDialog.Builder(this)
-                .setTitle("导入账号")
-                .setView(sc)
-                .setNegativeButton("取消", null)
-                .setPositiveButton("导入", (d, i) -> {
-                    String r = Backup.restore(et.getText().toString());
-                    Ui.toast(this, r);
-                    render();
-                }).show();
+        Sheet.confirmView(this, "导入账号", sc, "导入", () -> {
+            String r = Backup.restore(et.getText().toString());
+            Ui.toast(this, r);
+            render();
+        });
     }
 
     private void restoreClipboard() {
@@ -195,13 +189,11 @@ public class AccountsActivity extends Activity {
         }
         String[] names = new String[files.size()];
         for (int i = 0; i < files.size(); i++) names[i] = files.get(i).getName();
-        new AlertDialog.Builder(this)
-                .setTitle("选择备份")
-                .setItems(names, (d, i) -> {
-                    String text = Backup.read(files.get(i));
+        Sheet.list(this, "选择备份", names, -1, i -> {
+            String text = Backup.read(files.get(i));
                     String r = Backup.restore(text);
                     Ui.toast(this, r);
-                    render();
-                }).show();
+            render();
+        });
     }
 }

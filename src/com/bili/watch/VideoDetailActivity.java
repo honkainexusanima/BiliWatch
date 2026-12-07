@@ -189,9 +189,7 @@ public class VideoDetailActivity extends Activity {
         descCard.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
         ((TextView) descCard).setMaxLines(8);
         ((TextView) descCard).setEllipsize(android.text.TextUtils.TruncateAt.END);
-        descCard.setOnClickListener(x -> new AlertDialog.Builder(this)
-                .setTitle("简介").setMessage(v.desc.isEmpty() ? "暂无简介" : v.desc)
-                .setPositiveButton("关闭", null).show());
+        descCard.setOnClickListener(x -> Sheet.msg(this, "简介", v.desc.isEmpty() ? "暂无简介" : v.desc));
         list.addView(descCard, Cards.fullWidth(this, 3));
 
         LinearLayout cHead = Ui.row(this);
@@ -435,6 +433,9 @@ public class VideoDetailActivity extends Activity {
         et.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.sp(this, 10));
         et.setTextColor(Ui.TEXT);
         et.setHintTextColor(Ui.SUB);
+        et.setBackground(Ui.stroke(0x14FFFFFF, 0x33FFFFFF, 10, this));
+        et.setMinLines(3);
+        et.setGravity(Gravity.TOP | Gravity.START);
         et.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
         replyEdit = et;
         replyPics = new org.json.JSONArray();
@@ -459,12 +460,7 @@ public class VideoDetailActivity extends Activity {
         tools.addView(replyPicLabel, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         wrap.addView(tools);
 
-        new AlertDialog.Builder(this)
-                .setTitle("发表评论")
-                .setView(wrap)
-                .setPositiveButton("发送", (d, w) -> sendReplyNow())
-                .setNegativeButton("取消", null)
-                .show();
+        Sheet.confirmView(this, "发表评论", wrap, "发送", this::sendReplyNow);
     }
 
     private void pickReplyPic() {
@@ -564,12 +560,7 @@ public class VideoDetailActivity extends Activity {
     }
 
     private void needLogin() {
-        new AlertDialog.Builder(this)
-                .setTitle("需要登录")
-                .setMessage("点赞、投币、收藏需要 B 站账号登录。")
-                .setPositiveButton("去登录", (d, w) ->
-                        startActivity(new Intent(this, LoginActivity.class)))
-                .setNegativeButton("取消", null)
-                .show();
+        Sheet.confirm(this, "需要登录", "点赞、投币、收藏需要 B 站账号登录。", "去登录",
+                () -> startActivity(new Intent(this, LoginActivity.class)));
     }
 }

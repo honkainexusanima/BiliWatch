@@ -226,11 +226,7 @@ public class FeedActivity extends Activity {
     }
 
     private void showMessage(Models.Item it) {
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(it.title)
-                .setMessage(it.sub)
-                .setPositiveButton("知道了", null)
-                .show();
+        Sheet.msg(this, it.title, it.sub);
     }
 
     private void openVideo(Models.Video v) {

@@ -217,20 +217,15 @@ public class MainActivity extends Activity {
     }
 
     private void hideVideo(Models.Video v) {
-        new AlertDialog.Builder(this)
-                .setTitle(Ui.ellipsis(v.title, 22))
-                .setMessage("在本机隐藏这条推荐？")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("不感兴趣", (d, w) -> {
+        Sheet.confirm(this, Ui.ellipsis(v.title, 22), "在本机隐藏这条推荐？", "不感兴趣", () -> {
                     String hidden = Prefs.get("hidden_bvids", "");
                     if (!isHidden(v.bvid)) {
                         hidden = hidden.isEmpty() ? v.bvid : hidden + "|" + v.bvid;
                         Prefs.set("hidden_bvids", hidden);
                     }
-                    Ui.toast(this, "已隐藏，长按可继续标记");
-                    showTab(index);
-                })
-                .show();
+            Ui.toast(this, "已隐藏，长按可继续标记");
+            showTab(index);
+        });
     }
 
     private void openDetail(Models.Video v) {
@@ -493,27 +488,19 @@ public class MainActivity extends Activity {
         String[] items = {"360P 省流（最流畅）", "480P 均衡（推荐）", "720P 清晰（较吃配置）"};
         int cur = Prefs.getInt("quality", 32);
         int checked = cur <= 16 ? 0 : (cur <= 32 ? 1 : 2);
-        new AlertDialog.Builder(this)
-                .setTitle("默认清晰度")
-                .setSingleChoiceItems(items, checked, (d, which) -> {
-                    Prefs.setInt("quality", values[which]);
-                    d.dismiss();
-                    showTab(3);
-                })
-                .show();
+        Sheet.list(this, "默认清晰度", items, checked, which -> {
+            Prefs.setInt("quality", values[which]);
+            showTab(3);
+        });
     }
 
     private void pickTheme() {
         String[] items = {"深色", "浅色"};
-        new AlertDialog.Builder(this)
-                .setTitle("主题")
-                .setSingleChoiceItems(items, Ui.isLight() ? 1 : 0, (d, which) -> {
-                    Prefs.setBool("light", which == 1);
-                    Ui.applyMetrics(this);
-                    d.dismiss();
-                    recreate();
-                })
-                .show();
+        Sheet.list(this, "主题", items, Ui.isLight() ? 1 : 0, which -> {
+            Prefs.setBool("light", which == 1);
+            Ui.applyMetrics(this);
+            recreate();
+        });
     }
 
     private void pickScale() {
@@ -542,16 +529,11 @@ public class MainActivity extends Activity {
         uiBar.setOnSeekBarChangeListener(l);
         fontBar.setOnSeekBarChangeListener(l);
 
-        new AlertDialog.Builder(this)
-                .setTitle("界面与字体")
-                .setView(box)
-                .setPositiveButton("应用", (d, w) -> {
-                    Ui.setScale(this, (60 + uiBar.getProgress()) / 100f,
-                            (60 + fontBar.getProgress()) / 100f);
-                    recreate();
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        Sheet.confirmView(this, "界面与字体", box, "应用", () -> {
+            Ui.setScale(this, (60 + uiBar.getProgress()) / 100f,
+                    (60 + fontBar.getProgress()) / 100f);
+            recreate();
+        });
     }
 
     /** 0~140 对应 60%~200%。 */
@@ -567,18 +549,13 @@ public class MainActivity extends Activity {
     }
 
     private void confirmLogout() {
-        new AlertDialog.Builder(this)
-                .setTitle("退出登录")
-                .setMessage("将清除本机保存的登录态，关注与历史需要重新登录。")
-                .setPositiveButton("退出", (d, w) -> {
-                    Net.logout();
-                    user = null;
-                    recCache = null;
-                    dynCache = null;
-                    showTab(3);
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        Sheet.confirm(this, "退出登录", "将清除本机保存的登录态，关注与历史需要重新登录。", "退出", () -> {
+            Net.logout();
+            user = null;
+            recCache = null;
+            dynCache = null;
+            showTab(3);
+        });
     }
 
     @Override

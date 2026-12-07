@@ -174,6 +174,9 @@ public class DynamicsActivity extends Activity {
         et.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.sp(this, 10));
         et.setTextColor(Ui.TEXT);
         et.setHintTextColor(Ui.SUB);
+        et.setBackground(Ui.stroke(0x14FFFFFF, 0x33FFFFFF, 10, this));
+        et.setMinLines(3);
+        et.setGravity(Gravity.TOP | Gravity.START);
         et.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
         pubEdit = et;
         pubPics = new JSONArray();
@@ -198,12 +201,7 @@ public class DynamicsActivity extends Activity {
         tools.addView(pubLabel, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         wrap.addView(tools);
 
-        new AlertDialog.Builder(this)
-                .setTitle("发动态")
-                .setView(wrap)
-                .setPositiveButton("发布", (d, w) -> publishNow())
-                .setNegativeButton("取消", null)
-                .show();
+        Sheet.confirmView(this, "发动态", wrap, "发布", this::publishNow);
     }
 
     private void pickPubPic() {

@@ -240,29 +240,7 @@ public final class Ui {
     }
 
     public static void choose(android.app.Activity a, String title, String[] items, int cur, OnPick cb) {
-        final android.app.AlertDialog[] holder = new android.app.AlertDialog[1];
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(a, 6), dp(a, 2), dp(a, 6), dp(a, 2));
-        for (int i = 0; i < items.length; i++) {
-            TextView row = text(a, items[i], 10, i == cur ? ACCENT : TEXT);
-            row.setPadding(dp(a, 8), dp(a, 7), dp(a, 8), dp(a, 7));
-            final int idx = i;
-            row.setOnClickListener(v -> {
-                if (holder[0] != null) holder[0].dismiss();
-                cb.onPick(idx);
-            });
-            box.addView(row);
-        }
-        android.widget.ScrollView sc = new android.widget.ScrollView(a);
-        sc.setVerticalScrollBarEnabled(false);
-        sc.addView(box);
-        holder[0] = new android.app.AlertDialog.Builder(a)
-                .setTitle(title)
-                .setView(sc)
-                .setNegativeButton("取消", null)
-                .create();
-        holder[0].show();
+        Sheet.list(a, title, items, cur, cb);
     }
 
     public static LinearLayout col(Context c) {

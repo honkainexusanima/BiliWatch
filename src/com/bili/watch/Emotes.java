@@ -216,12 +216,8 @@ public final class Emotes {
         ScrollView sc = new ScrollView(a);
         sc.setVerticalScrollBarEnabled(false);
         sc.addView(box);
-        new AlertDialog.Builder(a)
-                .setTitle("表情（点一下插入）")
-                .setView(sc)
-                .setPositiveButton("清空输入", (d, w) -> et.setText(""))
-                .setNegativeButton("关闭", null)
-                .show();
+        Sheet.show(a, "表情 · 点一下插入", sc, "清空输入", () -> et.setText(""),
+                "关闭", null);
     }
 
     /** 给面板/外部用的 URL 列表。 */

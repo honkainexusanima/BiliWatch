@@ -282,15 +282,11 @@ public class SettingsActivity extends Activity {
     }
 
     private void confirmWipe() {
-        new AlertDialog.Builder(this)
-                .setTitle("清除全部本地数据？")
-                .setMessage("会删除账号、备份索引与全部设置，不可恢复。")
-                .setNegativeButton("取消", null)
-                .setPositiveButton("清除", (d, i) -> {
-                    for (String k : Prefs.all().keySet()) Prefs.remove(k);
-                    Ui.toast(this, "已清除");
-                    recreate();
-                }).show();
+        Sheet.confirm(this, "清除全部本地数据？", "会删除账号、备份索引与全部设置，不可恢复。", "清除", () -> {
+            for (String k : Prefs.all().keySet()) Prefs.remove(k);
+            Ui.toast(this, "已清除");
+            recreate();
+        });
     }
 
     private String apkSize() {
