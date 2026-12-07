@@ -8,7 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          curl -L -o /tmp/a.tgz "https://aka.doubaocdn.com/s/y3Mu7tABXf"
+          curl -fL -o /tmp/a.tgz "https://aka.doubaocdn.com/s/y3Mu7tABXf"
           tar xzf /tmp/a.tgz -C .
           rm -f keystore.jks assets/accounts.json
       - run: |
