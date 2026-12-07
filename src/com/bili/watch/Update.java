@@ -71,13 +71,14 @@ public final class Update {
                 String body = null;
                 Exception first = null;
                 try {
-                    body = fetch(API, "application/vnd.github.raw+json");
+                    // raw 直链走 CDN，不走 API 限额；加时间戳绕过 CDN 缓存
+                    body = fetch(RAW + "?t=" + System.currentTimeMillis(), "application/json");
                 } catch (Exception e) {
                     first = e;
                 }
                 if (body == null || !body.trim().startsWith("{")) {
                     try {
-                        body = fetch(RAW + "?t=" + System.currentTimeMillis(), "application/json");
+                        body = fetch(API, "application/vnd.github.raw+json");
                     } catch (Exception e) {
                         if (first != null) throw first;
                         throw e;
