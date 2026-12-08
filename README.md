@@ -21,6 +21,7 @@
 需要 Android SDK build-tools（含 aapt2、d8）与 JDK 17：
 
 ```sh
+chmod +x build.sh   # 从网页/接口提交的文件不带执行位
 SDK=/path/to/sdk JDK=/path/to/jdk ./build.sh
 ```
 
