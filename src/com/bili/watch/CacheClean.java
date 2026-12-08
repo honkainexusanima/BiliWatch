@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** 缓存自动清理：只动 getCacheDir() 与下载目录里的 .part 残片，成品离线视频永远不碰。 */
+/** 缓存自动清理：只管 getCacheDir() 与下载目录的 .part 残片，成品离线视频永远不碰；播放缓存（v_）默认保留。 */
 public final class CacheClean {
 
     public static final int OFF = 0;
@@ -73,9 +73,22 @@ public final class CacheClean {
         return sum(c.getCacheDir(), f -> f.getName().startsWith("i_"));
     }
 
-    /** 播放器临时片：cacheDir 下 v_ 开头的 mp4。 */
+    /** 播放缓存：看过的视频整段落盘在 cacheDir 的 v_*.mp4，退出播放器后仍保留。 */
     public static long videos(Context c) {
-        return sum(c.getCacheDir(), f -> f.getName().startsWith("v_"));
+        return sum(c.getCacheDir(), f -> f.getName().startsWith("v_") && f.getName().endsWith(".mp4"));
+    }
+
+    /** 某个视频的播放缓存文件。 */
+    public static File videoFile(Context c, long aid, long cid, int qn) {
+        return new File(c.getCacheDir(), "v_" + aid + "_" + cid + "_" + qn + ".mp4");
+    }
+
+    public static boolean playCacheOn() {
+        return Prefs.getBool("play_cache", true);
+    }
+
+    public static void setPlayCache(boolean on) {
+        Prefs.setBool("play_cache", on);
     }
 
     /** 其余缓存文件（接口/封面小图等）。 */
@@ -135,7 +148,8 @@ public final class CacheClean {
     }
 
     public static long clearVideos(Context c) {
-        return recordFreed(wipe(c.getCacheDir(), 0, Long.MAX_VALUE, f -> f.getName().startsWith("v_")));
+        return recordFreed(wipe(c.getCacheDir(), 0, Long.MAX_VALUE,
+                f -> f.getName().startsWith("v_") && f.getName().endsWith(".mp4")));
     }
 
     public static long clearTemp(Context c) {
@@ -158,8 +172,9 @@ public final class CacheClean {
         File dir = c.getCacheDir();
         if (dir == null) return 0;
         if (m == ON_START) {
+            // 只清图片/接口缓存，播放缓存留给用户下次秒开
             long line = System.currentTimeMillis() - 3L * 24 * 3600 * 1000;
-            return wipe(dir, line, 0, null);
+            return wipe(dir, line, 0, f -> !f.getName().startsWith("v_"));
         }
         long limit = (m == OVER_1G ? 1024 : m == OVER_500 ? 500 : 300) * MB;
         long t = total(c);
@@ -238,7 +253,7 @@ public final class CacheClean {
         if (fs == null) return;
         for (File f : fs) {
             if (f.isFile()) out.add(f);
-            else if (f.isDirectory()) walk(f, out, depth + 1);
+            else if (f.isDirectory()) walk(dir, out, depth + 1);
         }
     }
 
@@ -247,7 +262,7 @@ public final class CacheClean {
         File[] fs = dir.listFiles();
         if (fs == null) return;
         for (File f : fs) {
-            if (f.isDirectory()) pruneEmpty(f, depth + 1);
+            if (f.isDirectory()) pruneEmpty(dir, depth + 1);
         }
         if (fs.length == 0 && depth > 0) dir.delete();
     }
