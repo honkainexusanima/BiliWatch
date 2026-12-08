@@ -141,7 +141,7 @@ public final class LiveReserve {
                 }
                 boolean before = o.optBoolean("live", false);
                 try {
-                    Models.Item info = BiliApi.liveRoomInfo(id);
+                    Models.Item info = LiveKit.roomInfo(id);
                     boolean now = info.live;
                     if (!info.title.isEmpty()) {
                         try {
@@ -160,10 +160,8 @@ public final class LiveReserve {
             save(all);
             checking = false;
             if (!opened.isEmpty()) Ui.ui(() -> {
-                for (Long id : opened) {
-                    JSONObject o = all.optJSONObject(String.valueOf(id));
-                    notifyOpen(app, id, o == null ? "" : o.optString("t", ""));
-                }
+                for (Long id : opened) notifyOpen(app, id, all.optJSONObject(String.valueOf(id)) == null
+                        ? "" : all.optJSONObject(String.valueOf(id)).optString("t", ""));
             });
         });
     }
