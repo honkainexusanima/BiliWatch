@@ -565,6 +565,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        if (Ui.scaleDirty(this)) {
+            recreate();
+            return;
+        }
         if (index == 3) {
             user = null;
             showTab(3);
