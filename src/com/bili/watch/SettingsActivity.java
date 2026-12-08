@@ -19,6 +19,12 @@ public class SettingsActivity extends Activity {
     private LinearLayout list;
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (Ui.scaleDirty(this)) recreate();
+    }
+
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Ui.applyMetrics(this);
@@ -90,7 +96,8 @@ public class SettingsActivity extends Activity {
                 v -> pickNumber("dm_size", "弹幕字号", new int[]{7, 8, 9, 10}, "号")));
 
         list.addView(Cards.section(this, "界面"));
-        list.addView(row("界面大小 / 字体", Ui.scaleSummary(), v -> pickScale()));
+        list.addView(row("界面大小", Math.round(Ui.getUiScale(this) * 100) + "%", v -> pickUiScale()));
+        list.addView(row("字体大小", Math.round(Ui.getFontScale(this) * 100) + "%", v -> pickFontScale()));
         list.addView(toggle("圆屏适配", "round_screen", false));
         list.addView(row("界面边距", "横向 " + Prefs.getInt("pad_h", 0) + "% / 纵向 "
                 + Prefs.getInt("pad_v", 0) + "%", v -> pickPadding()));
@@ -254,15 +261,35 @@ public class SettingsActivity extends Activity {
         });
     }
 
-    private void pickScale() {
-        final float[] vals = {0.6f, 0.8f, 1.0f, 1.2f, 1.4f, 1.6f, 2.0f};
+    private void pickUiScale() {
+        final float[] vals = {0.7f, 0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.3f};
         String[] items = new String[vals.length];
-        for (int i = 0; i < vals.length; i++) items[i] = Math.round(vals[i] * 100) + "%"
-                + (Math.abs(vals[i] - 1.0f) < 0.01f ? "（默认）" : "");
-        Ui.choose(this, "界面大小", items, 2, i -> {
-            Ui.setScale(this, vals[i], vals[i]);
-            Ui.toast(this, "已设为 " + items[i] + "，部分页面需重新进入");
-            render();
+        int cur = 3;
+        for (int i = 0; i < vals.length; i++) {
+            items[i] = Math.round(vals[i] * 100) + "%"
+                    + (Math.abs(vals[i] - 1.0f) < 0.01f ? "（默认）" : "");
+            if (Math.abs(vals[i] - Ui.getUiScale(this)) < 0.02f) cur = i;
+        }
+        Ui.choose(this, "界面大小", items, cur, i -> {
+            Ui.setScale(this, vals[i], Ui.getFontScale(this));
+            Ui.applyMetrics(this);
+            recreate();
+        });
+    }
+
+    private void pickFontScale() {
+        final float[] vals = {0.8f, 0.9f, 1.0f, 1.1f, 1.2f, 1.3f, 1.4f};
+        String[] items = new String[vals.length];
+        int cur = 2;
+        for (int i = 0; i < vals.length; i++) {
+            items[i] = Math.round(vals[i] * 100) + "%"
+                    + (Math.abs(vals[i] - 1.0f) < 0.01f ? "（默认）" : "");
+            if (Math.abs(vals[i] - Ui.getFontScale(this)) < 0.02f) cur = i;
+        }
+        Ui.choose(this, "字体大小", items, cur, i -> {
+            Ui.setScale(this, Ui.getUiScale(this), vals[i]);
+            Ui.applyMetrics(this);
+            recreate();
         });
     }
 
