@@ -386,16 +386,42 @@ public final class BiliApi {
      * fnval=1 时接口仍会给 durl，同时带上更高清晰度。
      */
     public static Models.PlayInfo play(long aid, long cid, int qn) throws IOException {
-        // 先走 html5：返回的 durl 不带 upos upsig，直链最稳，慢网/小内存设备也吃得下
-        String qh = "?avid=" + aid + "&cid=" + cid + "&qn=" + qn
-                + "&fnval=0&fnver=0&platform=html5&high_quality=1";
-        Models.PlayInfo info = parsePlay(Net.get(Net.sign(PLAYURL + qh)));
-        if (info.url.isEmpty()) {
-            String q = "?avid=" + aid + "&cid=" + cid + "&qn=" + qn
-                    + "&fnval=1&fnver=0&platform=pc&high_quality=1&gaia_source=pre-load&voice_balance=1";
-            info = parsePlay(Net.get(Net.sign(PLAYURL + q)));
+        java.util.List<Integer> tries = new java.util.ArrayList<>();
+        tries.add(qn);
+        for (int q : new int[]{116, 80, 64, 48, 32, 16}) {
+            if (q < qn && !tries.contains(q)) tries.add(q);
         }
-        if (info.url.isEmpty()) throw new IOException("没有拿到可播放的地址（可能需登录或仅提供 DASH）");
+        if (tries.size() > 4) tries = tries.subList(0, 4);
+        java.util.List<Integer> qual = null;
+        Models.PlayInfo info = null;
+        for (int t : tries) {
+            String q = "?avid=" + aid + "&cid=" + cid + "&qn=" + t
+                    + "&fnval=1&fnver=0&fourk=1&platform=pc&high_quality=1&gaia_source=pre-load&voice_balance=1";
+            Models.PlayInfo one = parsePlay(Net.get(Net.sign(PLAYURL + q)));
+            if (qual == null && !one.qual.isEmpty()) qual = new java.util.ArrayList<>(one.qual);
+            if (!one.url.isEmpty()) {
+                info = one;
+                break;
+            }
+        }
+        if (info == null) {
+            // html5 只保留低档，避免一路试到高码率白等
+            int[] lows = {qn <= 64 ? qn : 64, 32, 16};
+            for (int t : lows) {
+                String qh = "?avid=" + aid + "&cid=" + cid + "&qn=" + t
+                        + "&fnval=0&fnver=0&platform=html5&high_quality=1";
+                Models.PlayInfo low = parsePlay(Net.get(Net.sign(PLAYURL + qh)));
+                if (qual == null && !low.qual.isEmpty()) qual = new java.util.ArrayList<>(low.qual);
+                if (!low.url.isEmpty()) {
+                    info = low;
+                    break;
+                }
+            }
+        }
+        if (info == null || info.url.isEmpty()) {
+            throw new IOException("这个视频只给 DASH 分离流，手表播不了");
+        }
+        if (qual != null && !qual.isEmpty()) info.qual = qual;
         return info;
     }
 
@@ -404,6 +430,11 @@ public final class BiliApi {
         JSONObject d = r.optJSONObject("data");
         if (d == null) return info;
         info.quality = d.optInt("quality", 0);
+        JSONArray aq = d.optJSONArray("accept_quality");
+        for (int i = 0; aq != null && i < aq.length(); i++) {
+            int v = aq.optInt(i, 0);
+            if (v > 0) info.qual.add(v);
+        }
         JSONArray durl = d.optJSONArray("durl");
         if (durl != null && durl.length() > 0) {
             JSONObject seg = durl.optJSONObject(0);
@@ -833,7 +864,6 @@ public final class BiliApi {
         for (int i = 0; i < medias.length(); i++) {
             JSONObject m = medias.optJSONObject(i);
             if (m == null) continue;
-            JSONObject bv = m.optJSONObject("bvid");
             Models.Video v = new Models.Video();
             v.bvid = m.optString("bvid", "");
             v.aid = m.optLong("id", 0);
@@ -1318,4 +1348,3 @@ public final class BiliApi {
         check(r);
     }
 }
-
