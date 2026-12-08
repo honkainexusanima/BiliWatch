@@ -15,6 +15,7 @@ public class App extends Application {
         Backup.bootstrap(this);
         ImageLoader.trimLater();
         CacheClean.auto(this);
+        LiveReserve.start(this);
     }
 
     public static App get() {

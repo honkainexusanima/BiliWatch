@@ -144,6 +144,32 @@ public final class Models {
         }
     }
 
+    /** 直播间天选时刻（抽奖）。 */
+    public static class Lottery {
+        public long id = 0;
+        public long roomId = 0;
+        public long giftId = 0;
+        public int giftNum = 0;
+        public int giftPrice = 0;
+        public String giftName = "";
+        public String award = "";
+        public int num = 0;
+        public String danmu = "";
+        public String require = "";
+        public int status = 0;   // 1 可参与，2 已开奖
+
+        public String text() {
+            StringBuilder sb = new StringBuilder(award);
+            if (num > 0) sb.append(" × ").append(num);
+            if (!require.isEmpty()) sb.append('\n').append("条件：").append(require);
+            if (giftPrice > 0) {
+                sb.append('\n').append("需送「").append(giftName).append("」").append(giftNum).append(" 个");
+            }
+            if (!danmu.isEmpty()) sb.append('\n').append("弹幕：").append(danmu);
+            return sb.toString();
+        }
+    }
+
     public static class User {
         public boolean login = false;
         public long mid = 0;
