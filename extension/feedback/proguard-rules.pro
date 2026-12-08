@@ -1,0 +1,4 @@
+-dontwarn **
+-keep class com.watch.feedback.** { *; }
+-keepattributes JavascriptInterface,*Annotation*
+-repackageclasses 'o'
