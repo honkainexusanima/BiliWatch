@@ -1,0 +1,3 @@
+-keep class com.bili.watch.scan.QrLoginActivity { *; }
+-keep class com.bili.watch.scan.ScanActivity { *; }
+-dontwarn com.google.zxing.**
