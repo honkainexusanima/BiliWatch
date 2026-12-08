@@ -23,6 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class StreamServer {
 
     private static final Map<String, String> URLS = new ConcurrentHashMap<>();
+    private static final java.util.Set<String> RUNNING =
+            java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static ServerSocket server;
     private static int port;
 
@@ -59,6 +61,33 @@ public final class StreamServer {
 
     public static void release() {
         URLS.clear();
+    }
+
+    /**
+     * 后台把整段视频拉到 dest（播放器只看中转流，缓存独立下载，退出播放不影响）。
+     * 下完才把 .part 改名成 dest，避免半截文件被当成可播缓存。
+     */
+    public static void cache(final String url, final java.io.File dest) {
+        if (url == null || dest == null || dest.exists() || !url.contains(".mp4")) return;
+        final String key = dest.getAbsolutePath();
+        if (!RUNNING.add(key)) return;
+        Thread t = new Thread(() -> {
+            java.io.File tmp = new java.io.File(key + ".part");
+            try {
+                long n = download(url, tmp, null);
+                if (n > 1024) {
+                    if (!tmp.renameTo(dest)) tmp.delete();
+                } else {
+                    tmp.delete();
+                }
+            } catch (Throwable e) {
+                tmp.delete();
+            } finally {
+                RUNNING.remove(key);
+            }
+        }, "bw-cache");
+        t.setDaemon(true);
+        t.start();
     }
 
     private static HttpURLConnection open(String url, String range) throws IOException {
