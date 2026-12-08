@@ -75,4 +75,12 @@ final class QrPayload {
         }
         return sb.toString();
     }
+
+    static String nameOf(String accountJson) {
+        try {
+            return new org.json.JSONObject(accountJson).optString("name", "");
+        } catch (Throwable e) {
+            return "";
+        }
+    }
 }
