@@ -40,6 +40,21 @@ public final class Prefs {
         set(key, String.valueOf(value));
     }
 
+    public static long getLong(String key, long def) {
+        try {
+            return sp.getLong(key, def);
+        } catch (Throwable t) {
+            return def;
+        }
+    }
+
+    public static void setLong(String key, long value) {
+        try {
+            sp.edit().putLong(key, value).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static boolean getBool(String key, boolean def) {
         return "1".equals(get(key, def ? "1" : "0"));
     }

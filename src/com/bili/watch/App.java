@@ -14,6 +14,7 @@ public class App extends Application {
         Net.init();
         Backup.bootstrap(this);
         ImageLoader.trimLater();
+        CacheClean.auto(this);
     }
 
     public static App get() {
