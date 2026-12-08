@@ -24,8 +24,7 @@ import java.util.zip.GZIPInputStream;
  * 所有请求都带 buvid3，否则 ranking / rcmd 会返回 -352 风控。
  */
 public final class Net {
-    public static final String WEB = "https://www.bilibili.com/";
-    public static final String API = "https://api.bilibili.com";
+    public static final String WEB = "https://www.bilibili.com/\n    public static final String API = "https://api.bilibili.com";
     public static final String PASSPORT = "https://passport.bilibili.com";
 
     private static final int[] MIXIN_TAB = {
@@ -154,7 +153,13 @@ public final class Net {
 
     /** form 表单 POST（登录接口用）。 */
     public static JSONObject postForm(String url, String body) throws IOException {
+        return postForm(url, body, null);
+    }
+
+    /** form 表单 POST，可覆盖请求头（直播接口要求 live.bilibili.com 的 Referer/Origin）。 */
+    public static JSONObject postForm(String url, String body, Map<String, String> extra) throws IOException {
         Map<String, String> h = baseHeaders(WEB);
+        if (extra != null) h.putAll(extra);
         h.put("Content-Type", "application/x-www-form-urlencoded");
         return exec(url, body, "POST", h);
     }
