@@ -78,9 +78,13 @@ public final class CacheClean {
         return sum(c.getCacheDir(), f -> f.getName().startsWith("v_") && f.getName().endsWith(".mp4"));
     }
 
-    /** 某个视频的播放缓存文件。 */
-    public static File videoFile(Context c, long aid, long cid, int qn) {
-        return new File(c.getCacheDir(), "v_" + aid + "_" + cid + "_" + qn + ".mp4");
+    /** 从取流链接推出播放缓存文件（链接形如 .../<aid>-1-<清晰度码>.mp4，同一个视频不同清晰度分开存）。 */
+    public static File playCacheFile(Context c, String url) {
+        if (url == null || c == null) return null;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("/(\\d+)-1-(\\d+)\\.mp4").matcher(url);
+        if (!m.find()) return null;
+        return new File(c.getCacheDir(), "v_" + m.group(1) + "-" + m.group(2) + ".mp4");
     }
 
     public static boolean playCacheOn() {

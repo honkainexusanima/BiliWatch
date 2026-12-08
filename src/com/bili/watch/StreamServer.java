@@ -19,6 +19,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 本机 HTTP 中转：MediaPlayer 不会带 Referer/UA，直接吃 CDN 链接会被 403。
  * 这里在 127.0.0.1 起一个小服务，把请求补上头再边收边吐给播放器，
  * 顺带支持 Range（拖动进度条时按需取一段，不用整段下载）。
+ * 同时把整段视频后台缓存到本地，下次播放同一视频直接读磁盘。
  */
 public final class StreamServer {
 
@@ -30,9 +31,17 @@ public final class StreamServer {
 
     public static synchronized String publish(String url) {
         ensure();
-        String token = UUID.randomUUID().toString().replace("-", "");
-        URLS.put(token, url);
         if (port <= 0) return null;
+        String token = UUID.randomUUID().toString().replace("-", "");
+        java.io.File hit = CacheClean.playCacheOn()
+                ? CacheClean.playCacheFile(App.get(), url) : null;
+        if (hit != null && hit.exists() && hit.length() > 1024) {
+            // 本地已有整段缓存，直接从磁盘按 Range 喂给播放器
+            URLS.put(token, "file:" + hit.getAbsolutePath());
+        } else {
+            URLS.put(token, url);
+            if (hit != null) cache(url, hit);
+        }
         return "http://127.0.0.1:" + port + "/s/" + token;
     }
 
@@ -131,6 +140,10 @@ public final class StreamServer {
             String token = path.startsWith("/s/") ? path.substring(3) : "";
             String url = URLS.get(token);
             OutputStream out = s.getOutputStream();
+            if (url != null && url.startsWith("file:")) {
+                serveFile(new java.io.File(url.substring(5)), range, out);
+                return;
+            }
             if (url == null) {
                 out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes());
                 out.flush();
@@ -223,6 +236,54 @@ public final class StreamServer {
             } catch (IOException ignored) {
             }
         }
+    }
+
+    /** 本地缓存文件按 Range 输出，支持拖动。 */
+    private static void serveFile(java.io.File f, String range, OutputStream out) throws IOException {
+        long len = f.length();
+        long start = 0;
+        long end = len - 1;
+        boolean partial = false;
+        if (range != null && range.startsWith("bytes=")) {
+            partial = true;
+            String spec = range.substring(6).split(",")[0].trim();
+            String[] seg = spec.split("-", -1);
+            try {
+                if (!seg[0].isEmpty()) start = Long.parseLong(seg[0]);
+                if (seg.length > 1 && !seg[1].isEmpty()) end = Long.parseLong(seg[1]);
+            } catch (NumberFormatException ignored) {
+            }
+            if (start < 0 || start >= len) start = 0;
+            if (end < start || end >= len) end = len - 1;
+        }
+        long bodyLen = end - start + 1;
+        StringBuilder head = new StringBuilder();
+        if (partial) {
+            head.append("HTTP/1.1 206 Partial Content\r\n");
+            head.append("Content-Range: bytes ").append(start).append("-").append(end)
+                    .append("/").append(len).append("\r\n");
+            head.append("Content-Length: ").append(bodyLen).append("\r\n");
+        } else {
+            head.append("HTTP/1.1 200 OK\r\n");
+            head.append("Content-Length: ").append(len).append("\r\n");
+        }
+        head.append("Content-Type: video/mp4\r\n");
+        head.append("Accept-Ranges: bytes\r\n");
+        head.append("Connection: close\r\n\r\n");
+        out.write(head.toString().getBytes());
+        out.flush();
+        java.io.RandomAccessFile raf = new java.io.RandomAccessFile(f, "r");
+        raf.seek(start);
+        byte[] buf = new byte[8192];
+        long left = bodyLen;
+        while (left > 0) {
+            int n = raf.read(buf, 0, (int) Math.min(buf.length, left));
+            if (n <= 0) break;
+            out.write(buf, 0, n);
+            out.flush();
+            left -= n;
+        }
+        raf.close();
     }
 
     private static String readLine(InputStream in) throws IOException {
