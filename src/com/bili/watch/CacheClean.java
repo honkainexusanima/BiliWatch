@@ -253,7 +253,7 @@ public final class CacheClean {
         if (fs == null) return;
         for (File f : fs) {
             if (f.isFile()) out.add(f);
-            else if (f.isDirectory()) walk(dir, out, depth + 1);
+            else if (f.isDirectory()) walk(f, out, depth + 1);
         }
     }
 
@@ -262,7 +262,7 @@ public final class CacheClean {
         File[] fs = dir.listFiles();
         if (fs == null) return;
         for (File f : fs) {
-            if (f.isDirectory()) pruneEmpty(dir, depth + 1);
+            if (f.isDirectory()) pruneEmpty(f, depth + 1);
         }
         if (fs.length == 0 && depth > 0) dir.delete();
     }
