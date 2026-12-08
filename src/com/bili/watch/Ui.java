@@ -37,6 +37,7 @@ public final class Ui {
     private static float scale = 1f;
     private static float textScale = 1f;
     private static boolean metricsReady;
+    private static int scaleVer;
 
     public static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService POOL = Executors.newFixedThreadPool(3);
@@ -111,6 +112,7 @@ public final class Ui {
         }
         scale = clamp(ui);
         textScale = clamp(font);
+        scaleVer = Prefs.getInt("scale_ver", 0);
         metricsReady = true;
     }
 
@@ -132,8 +134,15 @@ public final class Ui {
     public static void setScale(Context c, float ui, float font) {
         Prefs.set("ui_scale", String.valueOf(clamp(ui)));
         Prefs.set("font_scale", String.valueOf(clamp(font)));
+        Prefs.setInt("scale_ver", Prefs.getInt("scale_ver", 0) + 1);
         metricsReady = false;
         applyMetrics(c);
+    }
+
+    /** 比例被改过、当前页面还是旧尺寸时返回 true，调用方自行 recreate。 */
+    public static boolean scaleDirty(Context c) {
+        if (!metricsReady) applyMetrics(c);
+        return Prefs.getInt("scale_ver", 0) != scaleVer;
     }
 
     public static float getUiScale(Context c) {
@@ -147,7 +156,8 @@ public final class Ui {
     }
 
     public static String scaleSummary() {
-        return "界面 " + Math.round(scale * 100) + "% · 字体 " + Math.round(textScale * 100) + "%";
+        return "界面 " + Math.round(getUiScale(App.get()) * 100) + "% · 字体 "
+                + Math.round(getFontScale(App.get()) * 100) + "%";
     }
 
     /* ---------------- 背景与卡片 ---------------- */
