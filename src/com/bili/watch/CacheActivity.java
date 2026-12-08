@@ -80,17 +80,17 @@ public class CacheActivity extends Activity {
         long total = img + tmp + vid + dl + part;
 
         heroNum.setText(CacheClean.text(total));
-        heroSub.setText("图片 " + CacheClean.text(img) + " · 临时 " + CacheClean.text(tmp + vid)
-                + (part > 0 ? " · 残片 " + CacheClean.text(part) : "")
-                + "\n离线视频 " + CacheClean.text(dl));
+        heroSub.setText("图片 " + CacheClean.text(img) + " · 临时 " + CacheClean.text(tmp)
+                + "\n播放缓存 " + CacheClean.text(vid) + " · 离线视频 " + CacheClean.text(dl)
+                + (part > 0 ? " · 残片 " + CacheClean.text(part) : ""));
 
         list.addView(Cards.section(this, "缓存清理"));
         list.addView(actRow("图片缓存", "封面 / 头像 / 表情图", img, () -> CacheClean.clearImages(this)),
                 Cards.fullWidth(this, 4));
-        list.addView(actRow("临时文件", "播放临时片与接口缓存", tmp + vid, () -> {
-            CacheClean.clearVideos(this);
-            return CacheClean.clearTemp(this);
-        }), Cards.fullWidth(this, 4));
+        list.addView(actRow("临时文件", "接口与接口图缓存", tmp, () -> CacheClean.clearTemp(this)),
+                Cards.fullWidth(this, 4));
+        list.addView(actRow("播放缓存", "看过的视频，退出后仍保留", vid, () -> CacheClean.clearVideos(this)),
+                Cards.fullWidth(this, 4));
         list.addView(actRow("下载残片", "中断下载留下的 .part", part, () -> CacheClean.clearParts(this)),
                 Cards.fullWidth(this, 4));
 
