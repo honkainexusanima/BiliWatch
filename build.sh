@@ -11,6 +11,7 @@ OUT=$ROOT/build
 rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dex"
 echo "[1/6] aapt2 compile"
 "$BT/aapt2" compile --dir "$ROOT/res" -o "$OUT/res.zip"
+[ -d "$ROOT/assets" ] || mkdir -p "$ROOT/assets"
 echo "[2/6] aapt2 link"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$AJ" --manifest "$ROOT/AndroidManifest.xml" \
   --java "$OUT/gen" --auto-add-overlay -A "$ROOT/assets" "$OUT/res.zip"
