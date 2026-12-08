@@ -16,7 +16,7 @@ import android.widget.TextView;
 import java.util.HashMap;
 import java.util.Map;
 
-/** 直播间：m3u8 交给 MediaPlayer，控制条带抽奖 / 预约 / 重连。 */
+/** 直播间：直接把直播 m3u8 丢给 MediaPlayer，附带简单控制条。 */
 public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback {
     private MediaPlayer mp;
     private SurfaceView surface;
@@ -44,7 +44,7 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
             String u = null;
             String err = null;
             try {
-                u = BiliApi.livePlayUrl(roomId);
+                u = LiveKit.playUrl(roomId);
             } catch (Throwable t) {
                 err = t.getMessage();
             }
@@ -83,8 +83,9 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
 
         LinearLayout ctrl = Ui.row(this);
         ctrl.setGravity(Gravity.CENTER_VERTICAL);
-        ctrl.setBackgroundColor(0x99000000);
-        status = Ui.text(this, "连接直播中…", 9, Ui.TEXT);
+        ctrl.setBackgroundColor(0xE0000000);
+        ctrl.setPadding(Ui.dp(this, 6), Ui.dp(this, 3), Ui.dp(this, 6), Ui.dp(this, 3));
+        status = Ui.text(this, "加载中…", 9, Ui.TEXT);
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         ctrl.addView(status, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
@@ -94,7 +95,7 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         reserveChip = Ui.pill(this, LiveReserve.has(roomId) ? "已预约" : "预约", false);
         reserveChip.setOnClickListener(v -> toggleReserve());
         ctrl.addView(reserveChip, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
-        TextView reload = Ui.pill(this, "重连", false);
+        TextView reload = Ui.pill(this, "重载", false);
         reload.setOnClickListener(v -> start());
         ctrl.addView(reload, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
@@ -120,16 +121,16 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
             mp.setDisplay(surface.getHolder());
             mp.setOnPreparedListener(m -> {
                 m.start();
-                status.setText("直播播放中（" + (m.getDuration() > 0 ? Ui.dur(m.getDuration() / 1000) : "直播流") + "）");
+                status.setText(m.getDuration() > 0 ? "播放中 " + Ui.dur(m.getDuration() / 1000) : "播放中");
             });
             mp.setOnErrorListener((m, what, extra) -> {
-                status.setText("播放失败（" + what + "/" + extra + "）");
+                status.setText("播放失败");
                 return true;
             });
             mp.prepareAsync();
-            status.setText("加载直播流…");
+            status.setText("加载中…");
         } catch (Throwable t) {
-            status.setText("播放失败：" + t.getMessage());
+            status.setText("播放失败");
         }
     }
 
@@ -177,7 +178,7 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
             Models.Lottery lot = null;
             String err = null;
             try {
-                lot = BiliApi.liveLottery(roomId);
+                lot = LiveKit.lottery(roomId);
             } catch (Throwable t) {
                 err = t.getMessage();
             }
@@ -201,7 +202,7 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         Ui.bg(() -> {
             String err = null;
             try {
-                BiliApi.joinLottery(lot);
+                LiveKit.join(lot);
             } catch (Throwable t) {
                 err = t.getMessage();
             }
