@@ -107,7 +107,8 @@ public class SettingsActivity extends Activity {
         list.addView(toggle("热评排序（否则按时间）", "reply_hot", true));
 
         list.addView(Cards.section(this, "存储"));
-        list.addView(row("离线缓存", "播放过的视频文件，可清理",
+        list.addView(row("存储与缓存", CacheClean.text(CacheClean.total(this))
+                + " · 自动：" + CacheClean.shortLabel(),
                 v -> startActivity(new android.content.Intent(this, CacheActivity.class))));
 
         list.addView(Cards.section(this, "网络"));
@@ -163,11 +164,16 @@ public class SettingsActivity extends Activity {
     private View row(String title, String sub, View.OnClickListener click) {
         LinearLayout card = Ui.col(this);
         card.setBackground(Ui.glass(this, 12));
-        card.setPadding(Ui.dp(this, 9), Ui.dp(this, 7), Ui.dp(this, 9), Ui.dp(this, 7));
-        card.addView(Ui.bold(this, title, 10.5f, Ui.TEXT));
+        card.setPadding(Ui.dp(this, 9), Ui.dp(this, 5), Ui.dp(this, 9), Ui.dp(this, 5));
+        TextView t = Ui.bold(this, title, 9.5f, Ui.TEXT);
+        t.setMaxLines(1);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        card.addView(t);
         if (sub != null && !sub.isEmpty()) {
-            TextView s = Ui.text(this, sub, 8.5f, Ui.SUB);
-            s.setPadding(0, Ui.dp(this, 2), 0, 0);
+            TextView s = Ui.text(this, sub, 7.5f, Ui.SUB);
+            s.setPadding(0, Ui.dp(this, 1), 0, 0);
+            s.setMaxLines(2);
+            s.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.addView(s);
         }
         if (click != null) card.setOnClickListener(click);
