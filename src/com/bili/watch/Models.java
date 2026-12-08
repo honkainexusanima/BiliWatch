@@ -121,6 +121,7 @@ public final class Models {
     public static class PlayInfo {
         public String url = "";
         public List<String> backups = new ArrayList<>();
+        public List<Integer> qual = new ArrayList<>();
         public int quality = 0;
         public long size = 0;
         public boolean dash = false;
@@ -136,6 +137,8 @@ public final class Models {
                 case 112: return "1080P+";
                 case 116: return "1080P60";
                 case 120: return "4K";
+                case 125: return "HDR";
+                case 126: return "杜比视界";
                 default: return quality > 0 ? quality + "P" : "未知";
             }
         }
