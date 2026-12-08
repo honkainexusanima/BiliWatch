@@ -1,8 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bili.watch"
-    android:versionCode="34"
-    android:versionName="2.9.4">
+    android:versionCode="65"
+    android:versionName="2.9.35">
+
+    <permission
+        android:name="com.bili.watch.READ_SESSION"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.bili.watch.READ_SESSION" />
+
+    <queries>
+        <package android:name="com.bili.watch.scan" />
+        <package android:name="com.watch.feedback" />
+    </queries>
 
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-sdk android:minSdkVersion="19" android:targetSdkVersion="33" />
@@ -36,30 +46,39 @@
         </activity>
 
         <activity
-            android:name=".VideoDetailActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
+            android:name=".LinkActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="b23.tv" />
+                <data android:host="bilibili.com" />
+                <data android:host="www.bilibili.com" />
+                <data android:host="m.bilibili.com" />
+                <data android:host="space.bilibili.com" />
+                <data android:host="live.bilibili.com" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
-        <activity
-            android:name=".PlayerActivity"
-            android:exported="false"
+        <activity android:name=".ArticleActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".VideoDetailActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".PlayerActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize" />
-
-        <activity
-            android:name=".SearchActivity"
-            android:exported="false"
+        <activity android:name=".SearchActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
-
-        <activity
-            android:name=".LoginActivity"
-            android:exported="false"
+        <activity android:name=".LoginActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
-
-        <activity
-            android:name=".HistoryActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden" />
-
         <activity android:name=".FeedActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".SettingsActivity" android:exported="false"
@@ -71,7 +90,10 @@
         <activity android:name=".LiveRoomActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
         <activity android:name=".CacheActivity" android:exported="false" />
-        <activity android:name=".UpStatActivity" android:exported="false" />
+        <activity android:name=".AboutActivity" android:exported="false" />
+        <activity android:name=".VoteActivity" android:exported="false" />
+        <activity android:name=".MedalWallActivity" android:exported="false" />
+        <activity android:name=".ExpTaskActivity" android:exported="false" />
         <activity android:name=".DynamicsActivity" android:exported="false" />
         <activity android:name=".RankActivity" android:exported="false" />
         <activity android:name=".BangumiDetailActivity" android:exported="false" />
@@ -79,11 +101,26 @@
         <activity android:name=".ReplyInfoActivity" android:exported="false" />
         <activity android:name=".ChatActivity" android:exported="false" />
         <provider
+            android:name=".ScanSessionProvider"
+            android:authorities="com.bili.watch.session"
+            android:exported="true"
+            android:readPermission="com.bili.watch.READ_SESSION" />
+        <provider
             android:name=".ExtFileProvider"
             android:authorities="com.bili.watch.ext"
             android:exported="false"
             android:grantUriPermissions="true" />
         <activity android:name=".MenuActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".TimelineActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".SpaceActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".CollectionActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".ImageViewerActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
+        <activity android:name=".LockActivity" android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden" />
     </application>
 </manifest>

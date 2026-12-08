@@ -1,0 +1,10 @@
+-dontwarn **
+-keep class com.bili.watch.App { *; }
+-keep class com.bili.watch.*Activity { *; }
+-keep class com.bili.watch.ExtFileProvider { *; }
+-keep class com.bili.watch.ScanSessionProvider { *; }
+-keep class * extends android.content.ContentProvider { *; }
+-keep class com.bili.watch.* extends android.app.Activity { *; }
+-repackageclasses 'o'
+-overloadaggressively
+-allowaccessmodification
