@@ -6,12 +6,11 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** 菜单页：首页标题栏「⌄ 推荐」进入，对齐参考端 1.2.7 的下拉菜单。 */
+/** 菜单：四类，圆形图标磁贴三列排布（240x320 小屏减少滚动）。 */
 public class MenuActivity extends Activity {
 
     @Override
@@ -24,83 +23,99 @@ public class MenuActivity extends Activity {
     private View build() {
         FrameLayout root = Ui.pageRoot(this);
         LinearLayout page = Ui.col(this);
-        page.setPadding(Ui.dp(this, 8), Ui.statusH(this), Ui.dp(this, 8), 0);
+        page.setPadding(Ui.dp(this, 7), Ui.statusH(this), Ui.dp(this, 7), 0);
         page.addView(Ui.topBar(this, "菜单", v -> finish(), null));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout list = Ui.col(this);
-        list.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 12));
+        list.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 22));
         scroll.addView(list, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         page.addView(scroll, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         root.addView(page, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        list.addView(accountCard(), Cards.fullWidth(this, 4));
+        list.addView(accountRow(), Cards.fullWidth(this, 2));
 
-        list.addView(Cards.section(this, "浏览"));
-        list.addView(entry("推荐", "首页信息流", () -> {
-            Intent i = new Intent(this, MainActivity.class);
-            i.putExtra("tab", 0);
-            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            startActivity(i);
-            finish();
-        }));
-        list.addView(entry("热门", "全站热门视频", () ->
-                startActivity(FeedActivity.intent(this, "popular", "热门", 0, ""))));
-        list.addView(entry("排行榜", "全站 / 分区榜，按名次排列", () ->
-                startActivity(new Intent(this, RankActivity.class))));
-        list.addView(entry("动态（图文）", "关注的人发的动态，可发图发动态", () ->
-                startActivity(new Intent(this, DynamicsActivity.class))));
-        list.addView(entry("关注动态", "已关注 UP 的新投稿", () -> {
-            Intent i = new Intent(this, MainActivity.class);
-            i.putExtra("tab", 2);
-            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            startActivity(i);
-            finish();
-        }));
-        list.addView(entry("推荐直播", "正在直播的房间", () ->
-                startActivity(FeedActivity.intent(this, "live", "推荐直播", 0, ""))));
-        list.addView(entry("入站必刷", "55 个经典视频", () ->
-                startActivity(FeedActivity.intent(this, "precious", "入站必刷", 0, ""))));
+        list.addView(Cards.section(this, "发现"));
+        grid(list,
+                tile("热", "热门", () -> startActivity(FeedActivity.intent(this, "popular", "热门", 0, ""))),
+                tile("搜", "搜索", () -> startActivity(new Intent(this, SearchActivity.class))),
+                tile("播", "直播", () -> startActivity(FeedActivity.intent(this, "live", "推荐直播", 0, ""))));
+
+        list.addView(Cards.section(this, "内容"));
+        grid(list,
+                tile("动", "动态", () -> startActivity(new Intent(this, DynamicsActivity.class))),
+                tile("组", "关注分组", () -> startActivity(FeedActivity.intent(this, "followtags", "关注分组", 0, ""))),
+                tile("番", "时间表", () -> startActivity(new Intent(this, TimelineActivity.class))));
+        grid(list,
+                tile("必", "入站必刷", () -> startActivity(FeedActivity.intent(this, "precious", "入站必刷", 0, ""))),
+                tile("短", "短视频", () -> startActivity(FeedActivity.intent(this, "shortvideo", "短视频", 0, ""))),
+                tile("聊", "消息", () -> startActivity(new Intent(this, MessagesActivity.class))));
 
         list.addView(Cards.section(this, "我的"));
-        list.addView(entry("个人主页", "账号资料与数据", () -> {
-            Intent i = new Intent(this, MainActivity.class);
-            i.putExtra("tab", 3);
-            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            startActivity(i);
-            finish();
-        }));
-        list.addView(entry("消息中心", "回复 / ＠我 / 点赞 / 私信", () ->
-                startActivity(new Intent(this, MessagesActivity.class))));
-        list.addView(entry("收藏夹", "收藏的视频与合集", () ->
-                startActivity(FeedActivity.intent(this, "favfolders", "收藏夹", mid(), ""))));
-        list.addView(entry("追番 / 追剧", "订阅的番剧与剧集", () ->
-                startActivity(FeedActivity.intent(this, "bangumi", "追番", mid(), "1"))));
-        list.addView(entry("稍后再看", "待看清单", () ->
-                startActivity(FeedActivity.intent(this, "watchlater", "稍后再看", 0, ""))));
-        list.addView(entry("观看历史", "最近看过的视频", () ->
-                startActivity(new Intent(this, HistoryActivity.class))));
-        list.addView(entry("我的关注", "关注的 UP 主", () ->
-                startActivity(FeedActivity.intent(this, "follow", "我的关注", mid(), ""))));
-        list.addView(entry("我的粉丝", "关注我的人", () ->
-                startActivity(FeedActivity.intent(this, "fans", "我的粉丝", mid(), ""))));
-        list.addView(entry("关注分组", "按分组查看关注的人", () ->
-                startActivity(FeedActivity.intent(this, "followtags", "关注分组", 0, ""))));
+        grid(list,
+                tile("关", "我的关注", () -> startActivity(FeedActivity.intent(this, "follow", "我的关注", mid(), ""))),
+                tile("粉", "粉丝", () -> startActivity(FeedActivity.intent(this, "fans", "我的粉丝", mid(), ""))),
+                tile("史", "历史", () -> startActivity(FeedActivity.intent(this, "history", "观看历史", 0, ""))));
+        grid(list,
+                tile("迟", "稍后再看", () -> startActivity(FeedActivity.intent(this, "watchlater", "稍后再看", 0, ""))),
+                tile("藏", "收藏夹", () -> startActivity(FeedActivity.intent(this, "favfolders", "收藏夹", mid(), ""))),
+                tile("追", "追番追剧", () -> startActivity(FeedActivity.intent(this, "bangumi", "追番", mid(), "1"))));
+        grid(list,
+                tile("勋", "勋章墙", () -> startActivity(new Intent(this, MedalWallActivity.class))),
+                tile("账", "账号", () -> startActivity(new Intent(this, AccountsActivity.class))),
+                tile("验", "每日经验", () -> startActivity(ExpTaskActivity.intent(this))));
 
         list.addView(Cards.section(this, "工具"));
-        list.addView(entry("创作中心", "投稿 / 播放 / 粉丝 / 获赞", () ->
-                startActivity(new Intent(this, UpStatActivity.class))));
-        list.addView(entry("离线缓存", "缓存文件与本地视频导入", () ->
-                startActivity(new Intent(this, CacheActivity.class))));
-        list.addView(entry("搜索", "视频 / UP 主", () ->
-                startActivity(new Intent(this, SearchActivity.class))));
-        list.addView(entry("设置 · 账号与备份", "播放器 / 界面 / 备份恢复", () ->
-                startActivity(new Intent(this, SettingsActivity.class))));
+        grid(list,
+                tile("创", "我的空间", () -> startActivity(SpaceActivity.intent(this, mid(), "我"))),
+                tile("存", "缓存清理", () -> startActivity(new Intent(this, CacheActivity.class))),
+                tile("算", "计算器", () -> startActivity(new Intent(this, CalculatorActivity.class))));
+        grid(list,
+                tile("币", "投币记录", () -> startActivity(new Intent(this, CoinLogActivity.class))),
+                tile("列", "播放队列", () -> startActivity(new Intent(this, QueueActivity.class))),
+                tile("签", "个性签名", () -> startActivity(new Intent(this, EditSignActivity.class))));
+        grid(list,
+                tile("链", "打开链接", () -> startActivity(LinkActivity.intent(this))),
+                tile("设", "设置", () -> startActivity(new Intent(this, SettingsActivity.class))),
+                tile("教", "使用说明", () -> startActivity(new Intent(this, TutorialActivity.class))));
+        grid(list,
+                tile("详", "关于", () -> startActivity(AboutActivity.intent(this))), null, null);
+
+        TextView foot = Ui.text(this, "BiliWatch · 非官方客户端", 8, Ui.SUB);
+        foot.setGravity(Gravity.CENTER);
+        foot.setPadding(0, Ui.dp(this, 8), 0, 0);
+        list.addView(foot);
         return root;
+    }
+
+    private void grid(LinearLayout parent, View a, View b, View c) {
+        LinearLayout row = Ui.row(this);
+        row.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 2));
+        View[] vs = {a, b, c};
+        for (int i = 0; i < 3; i++) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) lp.leftMargin = Ui.dp(this, 2);
+            if (vs[i] != null) row.addView(vs[i], lp);
+            else row.addView(new View(this), lp);
+        }
+        parent.addView(row);
+    }
+
+    private View tile(String glyph, String label, Runnable action) {
+        return Ui.tile(this, glyph, label, v -> action.run());
+    }
+
+    private void openTab(int tab) {
+        Intent i = new Intent(this, MainActivity.class);
+        i.putExtra("tab", tab);
+        i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        startActivity(i);
+        finish();
     }
 
     private long mid() {
@@ -111,54 +126,13 @@ public class MenuActivity extends Activity {
         }
     }
 
-    private View accountCard() {
-        LinearLayout card = Ui.row(this);
-        card.setBackground(Ui.glass(this, 16));
-        int pad = Ui.dp(this, 8);
-        card.setPadding(pad, pad, pad, pad);
-        card.setGravity(Gravity.CENTER_VERTICAL);
-
-        ImageView face = new Cards.RoundImageView(this, 22);
-        face.setBackgroundColor(Ui.isLight() ? 0xFFE3E9F0 : 0xFF20293A);
-        ImageLoader.load(Prefs.get("active_avatar", ""), face, Ui.dp(this, 46));
-        card.addView(face, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44)));
-
-        LinearLayout col = Ui.col(this);
-        col.setPadding(Ui.dp(this, 9), 0, 0, 0);
+    private View accountRow() {
         String name = Prefs.get("active_name", "");
-        col.addView(Ui.bold(this, name.isEmpty() ? "未登录" : name, 12, Ui.TEXT));
-        TextView sub = Ui.text(this, name.isEmpty() ? "点这里去登录" : "UID " + mid() + " · 点这里进个人主页", 8.5f, Ui.SUB);
-        sub.setPadding(0, Ui.dp(this, 3), 0, 0);
-        col.addView(sub);
-        card.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-
-        card.setOnClickListener(v -> {
-            if (name.isEmpty()) {
-                startActivity(new Intent(this, LoginActivity.class));
-            } else {
-                Intent i = new Intent(this, MainActivity.class);
-                i.putExtra("tab", 3);
-                i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP);
-                startActivity(i);
-                finish();
-            }
-        });
-        return card;
-    }
-
-    private View entry(String title, String sub, Runnable action) {
-        LinearLayout card = Ui.col(this);
-        card.setBackground(Ui.glass(this, 12));
-        card.setPadding(Ui.dp(this, 9), Ui.dp(this, 7), Ui.dp(this, 9), Ui.dp(this, 7));
-        card.addView(Ui.bold(this, title, 10.5f, Ui.TEXT));
-        TextView s = Ui.text(this, sub, 8.5f, Ui.SUB);
-        s.setPadding(0, Ui.dp(this, 2), 0, 0);
-        card.addView(s);
-        card.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams lp = Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.setMargins(0, Ui.dp(this, 5), 0, 0);
-        card.setLayoutParams(lp);
-        return card;
+        return Ui.actionRow(this, "我", name.isEmpty() ? "未登录" : name,
+                name.isEmpty() ? "点这里扫码或粘贴登录信息" : "UID " + mid() + " · 进个人主页",
+                v -> {
+                    if (name.isEmpty()) startActivity(new Intent(this, LoginActivity.class));
+                    else openTab(3);
+                });
     }
 }
