@@ -1,0 +1,20 @@
+{
+  "versionCode": 73,
+  "versionName": "2.9.43",
+  "size": 205379,
+  "sha256": "81824522a128e1912a279dbbcac9f6f98500c3e78bd6f5896c927f561dd5d431",
+  "apkUrl": "https://aka.doubaocdn.com/s/U1g92cEGyI",
+  "notes": "观看历史支持长按单删与一键清空；新增「使用说明」页，手势与各入口一页看完",
+  "updated": "2026-12-09",
+  "extensions": [
+    {
+      "name": "扫码登录扩展",
+      "package": "com.bili.watch.scan",
+      "versionCode": 2,
+      "versionName": "1.1",
+      "size": 61937,
+      "sha256": "d60131c37ca34b673bad0b9d2568b6ca2c031711d13849520b94c3bc4ce8afa6",
+      "apkUrl": "https://aka.doubaocdn.com/s/8zIWp5dHVm"
+    }
+  ]
+}
