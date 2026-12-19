@@ -17,7 +17,7 @@ final class Menu {
             "popular", "channel", "explore", "weekly", "bangumiindex", "articlerank", "creator", "medals", "dashboard", "youtube", "manga", "show", "search", "rank", "livearea",
             "dynamics", "followtags", "precious", "message",
             "follow", "fans", "history", "watchlater", "favfolders", "bangumi",
-            "space", "cache", "black", "queue", "accounts", "browser", "settings", "about",
+            "space", "black", "queue", "accounts", "browser", "settings", "about",
             "profile"
     };
 

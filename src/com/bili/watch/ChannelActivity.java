@@ -21,8 +21,21 @@ public class ChannelActivity extends Activity {
             {"运动", "234"}, {"汽车", "223"}, {"生活", "160"}, {"美食", "211"},
             {"动物圈", "217"}, {"鬼畜", "119"}, {"时尚", "155"}, {"资讯", "202"},
             {"娱乐", "5"}, {"影视", "181"}, {"纪录片", "177"}, {"电影", "23"},
-            {"电视剧", "11"}, {"综艺", "71"}, {"课堂", "207"}
+            {"电视剧", "11"}
     };
+
+    /** 分区排行在服务端不可用的区（番剧、资讯），进去只给「最新」。 */
+    private static final String RANK_DEAD = ",13,202,";
+    /** 最新投稿为空的区（国创/运动/汽车/动物圈），直接开「排行」。 */
+    private static final String NEW_EMPTY = ",168,234,223,217,";
+
+    static boolean hasRank(String rid) {
+        return !RANK_DEAD.contains("," + rid + ",");
+    }
+
+    static boolean hasNew(String rid) {
+        return !NEW_EMPTY.contains("," + rid + ",");
+    }
 
     /** 常用分区（长按置顶）存在本地，形如 ",1,36,"，方便判断包含关系。 */
     private static String pinKey() {

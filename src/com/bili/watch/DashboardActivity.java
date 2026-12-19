@@ -101,10 +101,8 @@ public class DashboardActivity extends Activity {
                 body.addView(hero(u), Cards.fullWidth(this, 4));
                 body.addView(metrics(u, st), Cards.fullWidth(this, 4));
                 body.addView(progress(u), Cards.fullWidth(this, 4));
-                body.addView(links(u, st, fv), Cards.fullWidth(this, 4));
-                body.addView(quick(), Cards.fullWidth(this, 6));
-                body.addView(Ui.text(this, "数据来自公开空间接口，不含收益与商单；点上方卡片可进对应页面。",
-                        7.5f, Ui.SUB), Cards.fullWidth(this, 8));
+                body.addView(Ui.text(this, "数据来自公开空间接口，不含收益。", 7.5f, Ui.SUB),
+                        Cards.fullWidth(this, 8));
             });
         });
     }
@@ -187,25 +185,6 @@ public class DashboardActivity extends Activity {
         return card;
     }
 
-    private View quick() {
-        LinearLayout box = Ui.col(this);
-        box.addView(Ui.text(this, "快捷入口", 8.5f, Ui.SUB), Cards.fullWidth(this, 3));
-        String[] keys = {"popular", "rank", "livearea", "bangumi", "articlerank", "search",
-                "explore", "settings", "about", "message"};
-        LinearLayout row = null;
-        for (int i = 0; i < keys.length; i++) {
-            if (i % 3 == 0) {
-                row = Ui.row(this);
-                box.addView(row, Cards.fullWidth(this, 3));
-            }
-            TextView chip = Ui.button(this, Menu.label(keys[i]));
-            final String k = keys[i];
-            chip.setOnClickListener(v -> Menu.open(this, k));
-            row.addView(chip, Ui.lp(0, Ui.dp(this, 28), 1));
-        }
-        return box;
-    }
-
     private String summaryText() {
         return "BiliWatch 数据看板\n等级 Lv" + lastUser.level + " · 经验 " + lastUser.exp + "/" + lastUser.expNext
                 + "\n硬币 " + lastUser.coin + " · B币 " + lastUser.bcoin
@@ -235,68 +214,4 @@ public class DashboardActivity extends Activity {
         startActivity(android.content.Intent.createChooser(send, "分享数据"));
     }
 
-    private View links(Models.User u, long[] s, int favs) {
-        LinearLayout box = Ui.col(this);
-        String[][] rows = {
-                {"创作中心", "投稿 " + (s == null || s[0] < 0 ? "-" : Ui.num(s[0])) + " 个", "edit"},
-                {"收藏夹", favs < 0 ? "读取失败" : favs + " 个", "star"},
-                {"稍后再看", "离线队列同样可看", "clock"},
-                {"观看历史", "继续上次进度", "clock"},
-                {"我的关注", "含分组与批量管理", "user"},
-                {"我的粉丝", "粉丝列表与空间", "user"},
-                {"粉丝勋章", "等级与亲密度", "star"},
-                {"充电榜", "本月支持者", "good"},
-                {"我的动态", "投稿与图文", "spark"},
-                {"账号切换", "多账号并行", "user"}
-        };
-        for (String[] r : rows) {
-            LinearLayout row = Ui.row(this);
-            row.setBackground(Ui.stroke(Ui.BG2, Ui.LINE, 10, this));
-            row.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
-            row.setLayoutParams(Cards.fullWidth(this, 3));
-            row.addView(Ui.text(this, r[0], 9.5f, Ui.TEXT), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            row.addView(Ui.text(this, r[1], 8, Ui.SUB));
-            row.addView(Ui.text(this, "›", 12, Ui.SUB));
-            row.setOnClickListener(v -> open(r[0], u));
-            box.addView(row);
-        }
-        return box;
-    }
-
-    private void open(String label, Models.User u) {
-        switch (label) {
-            case "创作中心":
-                startActivity(CreatorActivity.intent(this));
-                break;
-            case "收藏夹":
-                startActivity(FeedActivity.intent(this, "favfolders", "收藏夹", u.mid, ""));
-                break;
-            case "稍后再看":
-                startActivity(FeedActivity.intent(this, "watchlater", "稍后再看", 0, ""));
-                break;
-            case "观看历史":
-                startActivity(FeedActivity.intent(this, "history", "观看历史", 0, ""));
-                break;
-            case "我的关注":
-                startActivity(FeedActivity.intent(this, "follow", "我的关注", u.mid, ""));
-                break;
-            case "我的粉丝":
-                startActivity(FeedActivity.intent(this, "fans", "我的粉丝", u.mid, ""));
-                break;
-            case "粉丝勋章":
-                startActivity(MedalActivity.intent(this));
-                break;
-            case "充电榜":
-                startActivity(ElectricActivity.intent(this, u.mid, u.name));
-                break;
-            case "我的动态":
-                startActivity(SpaceActivity.intent(this, u.mid, u.name));
-                break;
-            case "账号切换":
-                startActivity(new Intent(this, AccountsActivity.class));
-                break;
-            default:
-                break;
-        }
-    }
 }

@@ -547,9 +547,7 @@ public class MainActivity extends Activity {
         }
 
         LinearLayout menu = Ui.col(this);
-        menu.addView(entry("我的账号", v -> startActivity(new Intent(this, AccountsActivity.class))));
         menu.addView(entry("设置", v -> startActivity(new Intent(this, SettingsActivity.class))));
-        menu.addView(entry("详", "关于", v -> startActivity(AboutActivity.intent(this))));
         if (u.login) {
             menu.addView(entry("退出登录", v -> confirmLogout()));
         }

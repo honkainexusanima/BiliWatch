@@ -500,7 +500,7 @@ public class SettingsActivity extends Activity {
                         + " · 自动：" + CacheClean.shortLabel(),
                 v -> startActivity(new Intent(this, CacheActivity.class))));
         out.add(it("其他", "版本", "BiliWatch " + Update.myName(this) + " · " + apkSize(),
-                v -> Ui.toast(this, "BiliWatch " + Update.myName(this) + "评论/动态/私信可发图")));
+                v -> startActivity(AboutActivity.intent(this))));
         out.add(it("其他", "每日签到", "领取经验与硬币",
                 v -> startActivity(CheckinActivity.intent(this))));
         out.add(it("其他", "立即备份", "设置 + 多账号 + 收藏缓存",

@@ -44,6 +44,9 @@ public class ChannelFeedActivity extends Activity {
         rid = getIntent().getIntExtra(EXTRA_RID, 0);
         String n = getIntent().getStringExtra(EXTRA_NAME);
         if (n != null && !n.isEmpty()) name = n;
+        if (!ChannelActivity.hasNew(String.valueOf(rid)) && ChannelActivity.hasRank(String.valueOf(rid))) {
+            tab = 1;
+        }
         setContentView(build());
         load(1);
     }
@@ -64,8 +67,10 @@ public class ChannelFeedActivity extends Activity {
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         rlp.leftMargin = Ui.dp(this, 4);
-        tabs.addView(tabRank, rlp);
+        if (ChannelActivity.hasRank(String.valueOf(rid))) tabs.addView(tabRank, rlp);
+        else tabRank.setVisibility(View.GONE);
         pane.addView(tabs);
+        tabNew.setVisibility(ChannelActivity.hasNew(String.valueOf(rid)) ? View.VISIBLE : View.GONE);
 
         ScrollView sc = Ui.scrollView(this);
         sc.setVerticalScrollBarEnabled(false);
