@@ -23,13 +23,16 @@ import java.util.List;
 
 /** 首页：推荐 / 热门 / 关注 / 我的 四个页签。 */
 public class MainActivity extends Activity {
-    private static final String[] TAB_NAMES = {"推荐", "热门", "关注", "我的"};
+    private static final String[] TAB_NAMES = {"推荐", "排行", "关注", "我的"};
 
     private TextView titleTv;
     private TextView clockTv;
+    private TextView battTv;
+    private boolean loadingMore = false;
     private final android.os.Handler clockHandler = new android.os.Handler();
     private LinearLayout list;
     private ScrollView scroll;
+    private TextView pullHint;
     private int index = 0;
     private int freshIdx = 1;
 
@@ -43,8 +46,11 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         Ui.applyMetrics(this);
         setContentView(build());
+        if (!Prefs.get("lock_pin", "").isEmpty() && !LockActivity.isUnlocked()) {
+            startActivity(new Intent(this, LockActivity.class));
+        }
         tickClock();
-        showTab(getIntent().getIntExtra("tab", 0));
+        showTab(getIntent().getIntExtra("tab", Prefs.getInt("home_tab", 0)));
         Update.auto(this);
         Ui.bg(() -> {
             try {
@@ -58,6 +64,10 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (intent.getBooleanExtra("restart_language", false)) {
+            recreate();
+            return;
+        }
         int tab = intent.getIntExtra("tab", 0);
         if (tab == 2) dynCache = null;
         if (tab == 3) user = null;
@@ -75,6 +85,9 @@ public class MainActivity extends Activity {
         titleTv.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), 0, Ui.dp(this, 2));
         titleTv.setOnClickListener(v -> startActivity(new Intent(this, MenuActivity.class)));
         top.addView(titleTv, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        battTv = Ui.text(this, "…%", 8f, Ui.SUB);
+        battTv.setPadding(Ui.dp(this, 5), 0, Ui.dp(this, 4), 0);
+        top.addView(battTv);
         clockTv = Ui.text(this, hhmm(), 11, Ui.TEXT);
         top.addView(clockTv);
         page.addView(top);
@@ -83,36 +96,75 @@ public class MainActivity extends Activity {
         sep.setBackgroundColor(0x22FFFFFF);
         page.addView(sep, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 1)));
 
-        scroll = new ScrollView(this);
+        pullHint = Ui.text(this, "下拉刷新", 8, Ui.SUB);
+        pullHint.setGravity(Gravity.CENTER);
+        pullHint.setVisibility(View.GONE);
+        pullHint.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 3));
+        page.addView(pullHint, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        scroll = Ui.scrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.getViewTreeObserver().addOnScrollChangedListener(() -> {
+            if (index != 0 || loadingMore || recCache == null) return;
+            if (list.getHeight() <= 0 || scroll.getHeight() <= 0) return;
+            if (scroll.getScrollY() + scroll.getHeight() >= list.getHeight() - Ui.dp(this, 40)) {
+                loadMoreRec();
+            }
+        });
         scroll.setOnTouchListener(new View.OnTouchListener() {
             float downY = 0;
             boolean armed = false;
+            final float th = Ui.dp(MainActivity.this, 46);
 
             @Override
             public boolean onTouch(View v, android.view.MotionEvent e) {
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
                         downY = e.getY();
-                        armed = scroll.getScrollY() == 0;
+                        armed = scroll.getScrollY() <= 0;
                         break;
                     case android.view.MotionEvent.ACTION_MOVE:
-                        if (armed && e.getY() - downY > Ui.dp(MainActivity.this, 52)) {
-                            armed = false;
-                            refreshCurrent();
+                        if (!armed) break;
+                        float dy = e.getY() - downY;
+                        if (scroll.getScrollY() > 0 || dy <= 0) {
+                            if (pullHint != null) pullHint.setVisibility(View.GONE);
+                            break;
+                        }
+                        if (dy > Ui.dp(MainActivity.this, 12)) {
+                            if (pullHint != null) {
+                                pullHint.setVisibility(View.VISIBLE);
+                                pullHint.setText(dy >= th ? "松开刷新" : "下拉刷新");
+                                pullHint.setTextColor(dy >= th ? Ui.ACCENT : Ui.SUB);
+                            }
+                            // 轻微跟随手指，给出下拉手感
+                            list.setTranslationY(Math.min(dy * 0.45f, th * 1.2f));
                         }
                         break;
                     case android.view.MotionEvent.ACTION_UP:
                     case android.view.MotionEvent.ACTION_CANCEL:
+                        float upDy = e.getY() - downY;
+                        boolean fire = armed && scroll.getScrollY() <= 0 && upDy >= th;
                         armed = false;
+                        if (list != null) list.animate().translationY(0).setDuration(120).start();
+                        if (pullHint != null) {
+                            if (fire) {
+                                pullHint.setVisibility(View.VISIBLE);
+                                pullHint.setText(Lang.t("刷新中…"));
+                                pullHint.setTextColor(Ui.ACCENT);
+                            } else {
+                                pullHint.setVisibility(View.GONE);
+                            }
+                        }
+                        if (fire) refreshCurrent();
                         break;
                 }
                 return false;
             }
         });
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list = Ui.col(this);
-        list.setPadding(0, 0, 0, Ui.dp(this, 12));
+        list.setPadding(0, 0, 0, Ui.dp(this, 22));
         scroll.addView(list, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
         page.addView(scroll, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
@@ -122,11 +174,29 @@ public class MainActivity extends Activity {
     }
 
     private String hhmm() {
-        return new SimpleDateFormat("HH:mm", Locale.CHINA).format(new Date());
+        String fmt = Prefs.getBool("clock_24", true) ? "HH:mm" : "h:mm";
+        return new SimpleDateFormat(fmt, Locale.CHINA).format(new Date());
     }
 
     private void tickClock() {
         if (clockTv != null) clockTv.setText(hhmm());
+        if (battTv != null) {
+            int pct = -1;
+            try {
+                android.content.Intent b = registerReceiver(null,
+                        new android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED));
+                if (b != null) {
+                    int lv = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1);
+                    int sc = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1);
+                    if (lv >= 0 && sc > 0) pct = lv * 100 / sc;
+                    boolean chg = b.getIntExtra(android.os.BatteryManager.EXTRA_STATUS, 0)
+                            == android.os.BatteryManager.BATTERY_STATUS_CHARGING;
+                    battTv.setText(pct < 0 ? "" : (chg ? "⚡" : "") + pct + "%");
+                    battTv.setTextColor(pct >= 0 && pct <= 15 ? 0xFFFF7043 : Ui.SUB);
+                }
+            } catch (Throwable ignored) {
+            }
+        }
         clockHandler.postDelayed(this::tickClock, 20000);
     }
 
@@ -166,6 +236,7 @@ public class MainActivity extends Activity {
 
     private void clear() {
         list.removeAllViews();
+        if (pullHint != null) pullHint.setVisibility(View.GONE);
         if (scroll != null) scroll.scrollTo(0, 0);
     }
 
@@ -175,7 +246,7 @@ public class MainActivity extends Activity {
     }
 
     private void error(Throwable t) {
-        final String msg = t == null ? "加载失败" : (t.getMessage() == null ? "加载失败" : t.getMessage());
+        final String msg = t == null ? "加载失败" : (Ui.msg(t, "加载失败"));
         clear();
         TextView tv = Cards.empty(this, "加载失败：" + msg + "\n\n点这里重试");
         tv.setOnClickListener(v -> showTab(index));
@@ -197,23 +268,112 @@ public class MainActivity extends Activity {
         PlayQueue.items = data;
         int qi = 0;
         for (Models.Video v : data) {
-            if (isHidden(v.bvid)) continue;
+            if (isHidden(v.bvid) || isHiddenUp(v.mid)) continue;
             final int qidx = qi++;
             View row = Cards.video(this, v, x -> {
                 PlayQueue.index = qidx;
                 openDetail(v);
             });
-            row.setOnLongClickListener(x -> {
-                hideVideo(v);
+            final Models.Video vv = v;
+            Ui.longPress(row, x -> {
+                longPressMenu(vv);
                 return true;
             });
             list.addView(row, Cards.fullWidth(this, 5));
         }
     }
 
+    /** 首页卡片长按：稍后再看 / 不感兴趣 / 复制 BV / 看 UP 主。 */
+    private void longPressMenu(final Models.Video v) {
+        String[] items = {"稍后再看", "不感兴趣", "屏蔽此 UP 主", "复制 BV 号", "看 UP 主"};
+        Sheet.list(this, Ui.ellipsis(v.title, 18), items, -1, which -> {
+            if (which == 0) {
+                Ui.bg(() -> {
+                    String err = null;
+                    try {
+                        BiliApi.addWatchLater(v.aid);
+                    } catch (Throwable t) {
+                        err = t.getMessage();
+                    }
+                    final String e = err;
+                    Ui.ui(() -> Ui.toast(this, e == null ? "已加入稍后再看" : "失败：" + e));
+                });
+            } else if (which == 1) {
+                hideVideo(v);
+            } else if (which == 2) {
+                blockUp(v);
+            } else if (which == 3) {
+                Ui.copyToClipboard(this, v.bvid);
+                Ui.toast(this, "已复制 " + v.bvid);
+            } else if (which == 4) {
+                if (v.mid > 0) startActivity(SpaceActivity.intent(this, v.mid, v.owner));
+                else Ui.toast(this, "没有 UP 信息");
+            }
+        });
+    }
+
+    /** 推荐流滑到底自动续一页（同一次刷新批次内换 fresh_idx）。 */
+    private void loadMoreRec() {
+        if (loadingMore) return;
+        loadingMore = true;
+        final int fi = ++freshIdx;
+        Ui.bg(() -> {
+            List<Models.Video> more = null;
+            try {
+                more = BiliApi.recommend(fi);
+            } catch (Throwable ignored) {
+            }
+            final List<Models.Video> fm = more;
+            Ui.ui(() -> {
+                loadingMore = false;
+                if (index != 0 || fm == null || fm.isEmpty()) return;
+                if (recCache == null) recCache = new java.util.ArrayList<>();
+                recCache.addAll(fm);
+                if (PlayQueue.items != null) PlayQueue.items.addAll(fm);
+                for (Models.Video v : fm) {
+                    if (isHidden(v.bvid) || isHiddenUp(v.mid)) continue;
+                    final int qidx = PlayQueue.items == null ? 0 : PlayQueue.items.indexOf(v);
+                    View row = Cards.video(this, v, x -> {
+                        PlayQueue.index = qidx;
+                        openDetail(v);
+                    });
+                    final Models.Video vv = v;
+                    Ui.longPress(row, x -> {
+                        longPressMenu(vv);
+                        return true;
+                    });
+                    list.addView(row, Cards.fullWidth(this, 5));
+                }
+            });
+        });
+    }
+
     private boolean isHidden(String bvid) {
         String hidden = Prefs.get("hidden_bvids", "");
         return !hidden.isEmpty() && ("|" + hidden + "|").contains("|" + bvid + "|");
+    }
+
+    private boolean isHiddenUp(long mid) {
+        String hidden = Prefs.get("hidden_mids", "");
+        return mid > 0 && !hidden.isEmpty()
+                && ("|" + hidden + "|").contains("|" + mid + "|");
+    }
+
+    /** 首页里把某个 UP 主的推荐整条屏蔽掉，比逐条不感兴趣省事。 */
+    private void blockUp(final Models.Video v) {
+        if (v.mid <= 0) {
+            Ui.toast(this, "没有 UP 信息");
+            return;
+        }
+        Sheet.confirm(this, Ui.ellipsis(v.owner, 16), "首页不再推荐这位 UP 主？", "屏蔽", () -> {
+            if (!isHiddenUp(v.mid)) {
+                String hidden = Prefs.get("hidden_mids", "");
+                hidden = hidden.isEmpty() ? String.valueOf(v.mid) : hidden + "|" + v.mid;
+                Prefs.set("hidden_mids", hidden);
+            }
+            Ui.toast(this, "已屏蔽，可在设置里恢复");
+            showTab(index);
+        });
     }
 
     private void hideVideo(Models.Video v) {
@@ -265,7 +425,7 @@ public class MainActivity extends Activity {
             renderVideos(rankCache);
             return;
         }
-        loading("正在加载热门…");
+        loading("正在加载排行榜…");
         Ui.bg(() -> {
             try {
                 final List<Models.Video> data = BiliApi.ranking();
@@ -361,7 +521,7 @@ public class MainActivity extends Activity {
         col.addView(Ui.bold(this, u.login ? (u.name.isEmpty() ? "已登录" : u.name) : "未登录", 12, Ui.TEXT));
         String sub = u.login
                 ? ("Lv" + u.level + (u.vip ? " · 大会员" : "") + " · 硬币 " + u.coin)
-                : "登录后可同步关注、历史与互动";
+                : "登录后同步关注与历史";
         TextView subTv = Ui.text(this, sub, 9, Ui.SUB);
         subTv.setPadding(0, Ui.dp(this, 3), 0, 0);
         col.addView(subTv);
@@ -387,61 +547,15 @@ public class MainActivity extends Activity {
         }
 
         LinearLayout menu = Ui.col(this);
-        menu.addView(entry("消息中心", v -> {
-            if (!Net.logged()) {
-                Ui.toast(this, "请先登录");
-                return;
-            }
-            startActivity(new Intent(this, MessagesActivity.class));
-        }));
-        menu.addView(entry("推荐直播", v -> startActivity(FeedActivity.intent(this, "live", "推荐直播", 0, ""))));
-        menu.addView(entry("入站必刷", v -> startActivity(FeedActivity.intent(this, "precious", "入站必刷", 0, ""))));
-        menu.addView(entry("收藏夹", v -> {
-            if (!Net.logged()) {
-                Ui.toast(this, "请先登录");
-                return;
-            }
-            startActivity(FeedActivity.intent(this, "favfolders", "收藏夹", u.mid, ""));
-        }));
-        menu.addView(entry("追番 / 追剧", v -> {
-            if (!Net.logged()) {
-                Ui.toast(this, "请先登录");
-                return;
-            }
-            startActivity(FeedActivity.intent(this, "bangumi", "追番", u.mid, "1"));
-        }));
-        menu.addView(entry("稍后再看", v -> {
-            if (!Net.logged()) {
-                Ui.toast(this, "请先登录");
-                return;
-            }
-            startActivity(FeedActivity.intent(this, "watchlater", "稍后再看", 0, ""));
-        }));
-        menu.addView(entry("我的关注", v -> {
-            if (!Net.logged()) {
-                Ui.toast(this, "请先登录");
-                return;
-            }
-            startActivity(FeedActivity.intent(this, "follow", "我的关注", u.mid, ""));
-        }));
-        menu.addView(entry("设置 / 账号与备份", v -> startActivity(new Intent(this, SettingsActivity.class))));
-        menu.addView(entry("观看历史", v -> {
-            if (!Net.logged()) {
-                Ui.toast(this, "请先登录");
-                return;
-            }
-            startActivity(new Intent(this, HistoryActivity.class));
-        }));
-        menu.addView(entry("清晰度：" + qualityLabel(), v -> pickQuality()));
-        menu.addView(entry("主题：" + (Ui.isLight() ? "浅色" : "深色"), v -> pickTheme()));
-        menu.addView(entry("界面与字体：" + Ui.scaleSummary(), v -> pickScale()));
-        menu.addView(entry("检查更新", v -> Ui.toast(this, "当前版本 1.0")));
+        menu.addView(entry("我的账号", v -> startActivity(new Intent(this, AccountsActivity.class))));
+        menu.addView(entry("设置", v -> startActivity(new Intent(this, SettingsActivity.class))));
+        menu.addView(entry("详", "关于", v -> startActivity(AboutActivity.intent(this))));
         if (u.login) {
             menu.addView(entry("退出登录", v -> confirmLogout()));
         }
         list.addView(menu, Cards.fullWidth(this, 6));
 
-        TextView foot = Ui.text(this, "BiliWatch 1.0 · 非官方客户端", 8, Ui.SUB);
+        TextView foot = Ui.text(this, "BiliWatch " + Update.myName(this) + " · 非官方客户端", 8, Ui.SUB);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, Ui.dp(this, 10), 0, 0);
         list.addView(foot);
@@ -462,14 +576,19 @@ public class MainActivity extends Activity {
     }
 
     private View entry(String label, View.OnClickListener click) {
-        LinearLayout row = Ui.row(this);
-        row.setBackground(Ui.glass(this, 12));
-        row.setPadding(Ui.dp(this, 9), Ui.dp(this, 7), Ui.dp(this, 9), Ui.dp(this, 7));
+        String icon = "sliders";
+        if (label.contains("账号")) icon = "user";
+        else if (label.contains("设置")) icon = "gear";
+        else if (label.contains("关于")) icon = "info";
+        else if (label.contains("退出")) icon = "exit";
+        else if (label.contains("签名")) icon = "sign";
+        else if (label.contains("缓存")) icon = "download";
+        return entry(icon, label, click);
+    }
+
+    private View entry(String glyph, String label, View.OnClickListener click) {
+        View row = Ui.actionRow(this, glyph, label, null, click);
         row.setLayoutParams(Cards.fullWidth(this, 5));
-        TextView t = Ui.text(this, label, 10, Ui.TEXT);
-        row.addView(t, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        row.addView(Ui.text(this, "›", 12, Ui.SUB));
-        row.setOnClickListener(click);
         return row;
     }
 
@@ -481,7 +600,7 @@ public class MainActivity extends Activity {
     }
 
     private String qualityLabel() {
-        int qn = Prefs.getInt("quality", 32);
+        int qn = Prefs.qn(this);
         if (qn <= 16) return "360P 省流";
         if (qn <= 32) return "480P 均衡";
         return "720P 清晰";
@@ -489,7 +608,7 @@ public class MainActivity extends Activity {
 
     private void pickQuality() {
         final int[] values = {16, 32, 64};
-        String[] items = {"360P 省流（最流畅）", "480P 均衡（推荐）", "720P 清晰（较吃配置）"};
+        String[] items = {"360P 省流", "480P 均衡", "720P 清晰"};
         int cur = Prefs.getInt("quality", 32);
         int checked = cur <= 16 ? 0 : (cur <= 32 ? 1 : 2);
         Sheet.list(this, "默认清晰度", items, checked, which -> {
@@ -498,47 +617,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void pickTheme() {
-        String[] items = {"深色", "浅色"};
-        Sheet.list(this, "主题", items, Ui.isLight() ? 1 : 0, which -> {
-            Prefs.setBool("light", which == 1);
-            Ui.applyMetrics(this);
-            recreate();
-        });
-    }
 
-    private void pickScale() {
-        LinearLayout box = Ui.col(this);
-        box.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 4));
-        final TextView info = Ui.text(this, Ui.scaleSummary(), 10, Ui.SUB);
-        box.addView(info);
-
-        final SeekBar uiBar = bar(Math.round(Ui.getUiScale(this) * 100));
-        final SeekBar fontBar = bar(Math.round(Ui.getFontScale(this) * 100));
-        box.addView(Ui.text(this, "界面大小", 9, Ui.TEXT));
-        box.addView(uiBar, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 34)));
-        box.addView(Ui.text(this, "字体大小", 9, Ui.TEXT));
-        box.addView(fontBar, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 34)));
-
-        SeekBar.OnSeekBarChangeListener l = new SeekBar.OnSeekBarChangeListener() {
-            @Override
-            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
-                info.setText("界面 " + (60 + uiBar.getProgress()) + "% · 字体 "
-                        + (60 + fontBar.getProgress()) + "%   （应用后重启界面）");
-            }
-
-            @Override public void onStartTrackingTouch(SeekBar sb) {}
-            @Override public void onStopTrackingTouch(SeekBar sb) {}
-        };
-        uiBar.setOnSeekBarChangeListener(l);
-        fontBar.setOnSeekBarChangeListener(l);
-
-        Sheet.confirmView(this, "界面与字体", box, "应用", () -> {
-            Ui.setScale(this, (60 + uiBar.getProgress()) / 100f,
-                    (60 + fontBar.getProgress()) / 100f);
-            recreate();
-        });
-    }
 
     /** 0~140 对应 60%~200%。 */
     private SeekBar bar(int percent) {
@@ -553,7 +632,7 @@ public class MainActivity extends Activity {
     }
 
     private void confirmLogout() {
-        Sheet.confirm(this, "退出登录", "将清除本机保存的登录态，关注与历史需要重新登录。", "退出", () -> {
+        Sheet.confirm(this, "退出登录", "将清除登录态，需重新登录", "退出", () -> {
             Net.logout();
             user = null;
             recCache = null;

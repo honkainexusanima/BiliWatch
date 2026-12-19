@@ -21,10 +21,19 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
     private MediaPlayer mp;
     private SurfaceView surface;
     private TextView status;
+    private TextView infoLine;
+    private TextView qnChip;
+    private TextView followChip;
+    private long anchorUid = 0;
+    private boolean following = false;
     private TextView reserveChip;
     private long roomId;
     private String title = "";
     private String url = "";
+    private LinearLayout dmBox;
+    private android.os.Handler dmHandler;
+    private boolean dmShown = true;
+    private String dmLast = "";
 
     public static android.content.Intent intent(android.content.Context c, long room, String t) {
         android.content.Intent i = new android.content.Intent(c, LiveRoomActivity.class);
@@ -40,6 +49,68 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         title = getIntent().getStringExtra("title");
         Ui.applyMetrics(this);
         setContentView(build());
+        load();
+        loadAnchor();
+    }
+
+    /** 拿主播 UID 并读关注状态，成功后再把「关注」按钮放出来。 */
+    private void loadAnchor() {
+        Ui.bg(() -> {
+            long uid = 0;
+            boolean f = false;
+            try {
+                Models.Item info = LiveKit.roomInfo(roomId);
+                try {
+                    uid = Long.parseLong(info.key);
+                } catch (Throwable ignored) {
+                }
+                if (uid > 0 && Net.logged()) f = BiliApi.isFollowing(uid);
+            } catch (Throwable ignored) {
+            }
+            final long u = uid;
+            final boolean ff = f;
+            Ui.ui(() -> {
+                anchorUid = u;
+                following = ff;
+                if (u <= 0) return;
+                followChip.setVisibility(View.VISIBLE);
+                followChip.setText(ff ? "已关注" : "关注");
+            });
+        });
+    }
+
+    private void toggleFollow() {
+        if (anchorUid <= 0) return;
+        if (!Net.logged()) {
+            Ui.toast(this, "先登录再关注");
+            return;
+        }
+        final boolean target = !following;
+        Ui.bg(() -> {
+            String err = null;
+            String ex = "";
+            try {
+                ex = Multi.run("follow", () -> BiliApi.modifyRelation(anchorUid, target));
+            } catch (Throwable t) {
+                err = t.getMessage();
+            }
+            final String e = err;
+            final String x = ex;
+            Ui.ui(() -> {
+                if (e != null) {
+                    Ui.toast(this, "操作失败：" + e);
+                    return;
+                }
+                following = target;
+                followChip.setText(target ? "已关注" : "关注");
+                Ui.toast(this, (target ? "已关注主播" : "已取消关注")
+                        + (x.isEmpty() ? "" : " · " + x));
+            });
+        });
+    }
+
+    /** 按当前清晰度重新取流并开播。 */
+    private void load() {
         Ui.bg(() -> {
             String u = null;
             String err = null;
@@ -56,6 +127,7 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
                 } else {
                     url = got;
                     start();
+                    startDanmaku();
                 }
             });
         });
@@ -76,10 +148,30 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         stage.addView(surface, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        LinearLayout top = Ui.topBar(this, title == null ? "直播间" : Ui.ellipsis(title, 16), v -> finish(), null);
+        followChip = Ui.pill(this, "关注", false);
+        followChip.setVisibility(View.GONE);
+        followChip.setOnClickListener(v -> toggleFollow());
+        LinearLayout top = Ui.topBar(this, title == null ? "直播间" : Ui.ellipsis(title, 16),
+                v -> finish(), followChip);
         top.setBackgroundColor(0x66000000);
         stage.addView(top, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+
+        infoLine = Ui.text(this, "", 8, 0xCCFFFFFF);
+        infoLine.setSingleLine(true);
+        infoLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        infoLine.setPadding(Ui.dp(this, 8), 0, Ui.dp(this, 8), 0);
+        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        ilp.gravity = Gravity.TOP;
+        ilp.topMargin = Ui.dp(this, 30);
+        stage.addView(infoLine, ilp);
+        Ui.bg(() -> {
+            String[] info = BiliApi.liveRoomInfo(roomId);
+            if (info == null) return;
+            Ui.ui(() -> infoLine.setText("在线 " + info[0]
+                    + (info[1].isEmpty() ? "" : " · " + info[1])));
+        });
 
         LinearLayout ctrl = Ui.row(this);
         ctrl.setGravity(Gravity.CENTER_VERTICAL);
@@ -89,15 +181,55 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         ctrl.addView(status, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        qnChip = Ui.pill(this, qnName(), false);
+        qnChip.setOnClickListener(v -> pickQn());
+        ctrl.addView(qnChip, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
         TextView lottery = Ui.pill(this, "抽奖", false);
         lottery.setOnClickListener(v -> openLottery());
         ctrl.addView(lottery, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
         reserveChip = Ui.pill(this, LiveReserve.has(roomId) ? "已预约" : "预约", false);
         reserveChip.setOnClickListener(v -> toggleReserve());
         ctrl.addView(reserveChip, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
+        FrameLayout mute = Ui.iconChip(this, "音");
+        final boolean[] muted = {false};
+        mute.setOnClickListener(v -> {
+            muted[0] = !muted[0];
+            Ui.setIconAlpha(mute, muted[0] ? 0.42f : 1f);
+            try {
+                if (mp != null) mp.setVolume(muted[0] ? 0f : 1f, muted[0] ? 0f : 1f);
+            } catch (Throwable ignored) {
+            }
+            Ui.toast(this, muted[0] ? "已静音" : "已恢复声音");
+        });
+        ctrl.addView(mute, Ui.lp(Ui.dp(this, 26), Ui.dp(this, 26)));
+        FrameLayout dm = Ui.iconChip(this, "发");
+        dm.setOnClickListener(v -> writeDanmaku());
+        ctrl.addView(dm, Ui.lp(Ui.dp(this, 26), Ui.dp(this, 26)));
+        TextView rank = Ui.pill(this, "榜", false);
+        rank.setOnClickListener(v -> {
+            if (anchorUid <= 0) {
+                Ui.toast(this, "还没拿到主播 UID");
+                return;
+            }
+            startActivity(LiveRankActivity.intent(this, anchorUid, roomId, title));
+        });
+        ctrl.addView(rank, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
         TextView reload = Ui.pill(this, "重载", false);
         reload.setOnClickListener(v -> start());
         ctrl.addView(reload, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
+        dmBox = Ui.col(this);
+        dmBox.setPadding(Ui.dp(this, 6), Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2));
+        dmBox.setOnClickListener(v -> {
+            dmShown = !dmShown;
+            dmBox.setVisibility(dmShown ? View.VISIBLE : View.INVISIBLE);
+            Ui.toast(this, dmShown ? "弹幕已显示" : "弹幕已隐藏");
+        });
+        FrameLayout.LayoutParams dlp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        dlp.gravity = Gravity.BOTTOM;
+        dlp.bottomMargin = Ui.dp(this, 34);
+        stage.addView(dmBox, dlp);
+
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
         clp.gravity = Gravity.BOTTOM;
@@ -106,6 +238,49 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         root.addView(stage, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         return root;
+    }
+
+    private void writeDanmaku() {
+        android.widget.EditText et = (android.widget.EditText) Sheet.field(this, "发一条弹幕（≤20 字）");
+        LinearLayout wrap = Ui.col(this);
+        wrap.addView(et, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 40)));
+        Sheet.confirmView(this, "发弹幕", wrap, "发送", () -> {
+            String msg = et.getText().toString().trim();
+            if (msg.isEmpty()) return;
+            if (msg.length() > 20) msg = msg.substring(0, 20);
+            final String body = msg;
+            Ui.bg(() -> {
+                String err = null;
+                try {
+                    BiliApi.liveDanmaku(roomId, body);
+                } catch (Throwable t) {
+                    err = Ui.msg(t, "发送失败");
+                }
+                final String e = err;
+                Ui.ui(() -> Ui.toast(this, e == null ? "弹幕已发送" : "发送失败：" + e));
+            });
+        });
+    }
+
+    private static final int[] QN = {10000, 400, 250, 150, 80};
+    private static final String[] QN_NAMES = {"原画", "蓝光", "超清", "高清", "流畅"};
+
+    private String qnName() {
+        int q = Prefs.getInt("live_qn", 150);
+        for (int i = 0; i < QN.length; i++) if (QN[i] == q) return QN_NAMES[i];
+        return "高清";
+    }
+
+    private void pickQn() {
+        int cur = 0;
+        int q = Prefs.getInt("live_qn", 150);
+        for (int i = 0; i < QN.length; i++) if (QN[i] == q) cur = i;
+        Sheet.list(this, "直播清晰度，高更耗流", QN_NAMES, cur, i -> {
+            Prefs.setInt("live_qn", QN[i]);
+            qnChip.setText(QN_NAMES[i]);
+            Ui.toast(this, "已切到" + QN_NAMES[i] + "，重连中…");
+            load();
+        });
     }
 
     private void start() {
@@ -124,13 +299,13 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
                 status.setText(m.getDuration() > 0 ? "播放中 " + Ui.dur(m.getDuration() / 1000) : "播放中");
             });
             mp.setOnErrorListener((m, what, extra) -> {
-                status.setText("播放失败");
+                status.setText(Lang.t("播放失败"));
                 return true;
             });
             mp.prepareAsync();
-            status.setText("加载中…");
+            status.setText(Lang.t("加载中…"));
         } catch (Throwable t) {
-            status.setText("播放失败");
+            status.setText(Lang.t("播放失败"));
         }
     }
 
@@ -211,7 +386,51 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         });
     }
 
+    /** 每 5 秒拉一次最近弹幕，只保留最新 5 条盖在画面底部。 */
+    private void startDanmaku() {
+        if (dmHandler != null) return;
+        dmHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        dmHandler.post(new Runnable() {
+            @Override
+            public void run() {
+                Ui.bg(() -> {
+                    java.util.List<String> got = null;
+                    try {
+                        got = BiliApi.liveDanmakuHistory(roomId);
+                    } catch (Throwable ignored) {
+                    }
+                    final java.util.List<String> list = got;
+                    Ui.ui(() -> {
+                        if (list != null && dmBox != null && dmShown) renderDanmaku(list);
+                    });
+                });
+                if (dmHandler != null) dmHandler.postDelayed(this, 5000);
+            }
+        });
+    }
+
+    private void renderDanmaku(java.util.List<String> list) {
+        StringBuilder sig = new StringBuilder();
+        int from = Math.max(0, list.size() - 5);
+        for (int i = from; i < list.size(); i++) sig.append(list.get(i)).append('|');
+        if (sig.toString().equals(dmLast)) return;
+        dmLast = sig.toString();
+        dmBox.removeAllViews();
+        for (int i = from; i < list.size(); i++) {
+            TextView t = Ui.text(this, list.get(i), 8, 0xFFFFFFFF);
+            t.setSingleLine(true);
+            t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            t.setShadowLayer(2f, 1f, 1f, 0xFF000000);
+            dmBox.addView(t);
+        }
+    }
+
     private void release() {
+        dmBox = null;
+        if (dmHandler != null) {
+            dmHandler.removeCallbacksAndMessages(null);
+            dmHandler = null;
+        }
         try {
             if (mp != null) {
                 mp.reset();

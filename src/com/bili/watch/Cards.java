@@ -83,9 +83,11 @@ public final class Cards {
         int pad = Ui.dp(c, 6);
         card.setPadding(pad, pad, pad, pad);
 
-        FrameLayout box = coverBox(c, 96, 54, Ui.dur(v.duration));
-        card.addView(box, Ui.lp(Ui.dp(c, 96), Ui.dp(c, 54)));
-        ImageLoader.load(v.cover, coverOf(box), Ui.dp(c, 104));
+        if (Prefs.getBool("list_cover", true)) {
+            FrameLayout box = coverBox(c, 96, 54, Ui.dur(v.duration));
+            card.addView(box, Ui.lp(Ui.dp(c, 96), Ui.dp(c, 54)));
+            ImageLoader.load(v.cover, coverOf(box), Ui.dp(c, 104));
+        }
 
         LinearLayout col = Ui.col(c);
         col.setPadding(Ui.dp(c, 7), 0, 0, 0);
@@ -110,13 +112,55 @@ public final class Cards {
             col.addView(tag);
         }
         card.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        if (click != null) card.setOnClickListener(click);
+        if (click != null) {
+            card.setOnClickListener(click);
+            card.setOnLongClickListener(x -> {
+                videoMenu(c, v, card, click);
+                return true;
+            });
+        }
         return card;
     }
 
+    /**
+     * 全站视频卡片的长按菜单：首页、搜索、空间、历史、稍后再看、收藏、排行都用这一套，
+     * 不用挨个页面再写一遍。
+     */
+    private static void videoMenu(Context c, final Models.Video v, final View card,
+                                  final View.OnClickListener click) {
+        if (!(c instanceof android.app.Activity)) return;
+        final android.app.Activity a = (android.app.Activity) c;
+        String[] acts = {"打开", "复制标题", "复制链接", "复制 BV 号",
+                "复制 UP 主名", "屏蔽这个 UP"};
+        Sheet.list(a, Ui.ellipsis(v.title, 14), acts, -1, w -> {
+            if (w == 0) {
+                click.onClick(card);
+            } else if (w == 1) {
+                Ui.copyToClipboard(a, v.title);
+            } else if (w == 2) {
+                Ui.copyToClipboard(a, "https://www.bilibili.com/video/" + v.bvid);
+            } else if (w == 3) {
+                Ui.copyToClipboard(a, v.bvid);
+            } else if (w == 4) {
+                Ui.copyToClipboard(a, v.owner == null ? "" : v.owner);
+            } else {
+                if (v.mid <= 0) {
+                    Ui.toast(a, "这条没有 UP 信息");
+                    return;
+                }
+                String h = Prefs.get("hidden_mids", "");
+                if (!("|" + h + "|").contains("|" + v.mid + "|")) {
+                    Prefs.set("hidden_mids", h.isEmpty() ? String.valueOf(v.mid)
+                            : h + "|" + v.mid);
+                }
+                Ui.toast(a, "已屏蔽，首页不再推他");
+            }
+        });
+    }
+
     public static TextView section(Context c, String text) {
-        TextView t = Ui.bold(c, text, 10, Ui.SUB);
-        t.setPadding(Ui.dp(c, 3), Ui.dp(c, 2), Ui.dp(c, 3), Ui.dp(c, 2));
+        TextView t = Ui.bold(c, text, 9, Ui.SUB);
+        t.setPadding(Ui.dp(c, 3), Ui.dp(c, 9), Ui.dp(c, 3), Ui.dp(c, 2));
         return t;
     }
 
@@ -143,14 +187,37 @@ public final class Cards {
         name.setSingleLine(true);
         name.setPadding(Ui.dp(c, 5), 0, 0, 0);
         head.addView(name, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        head.addView(Ui.text(c, "♥ " + Ui.num(cm.like), 8, Ui.SUB));
+        final TextView likeTv = Ui.iconText(c, "heart", Ui.num(cm.like), 8, Ui.SUB);
+        final boolean[] liked = {false};
+        likeTv.setOnClickListener(v -> {
+            if (!Net.logged()) {
+                Ui.toast(c, "点赞要先登录");
+                return;
+            }
+            liked[0] = !liked[0];
+            likeTv.setText(Ui.num(cm.like + (liked[0] ? 1 : 0)));
+            Ui.setIconColor(likeTv, "heart", liked[0] ? Ui.ACCENT : Ui.SUB);
+            final boolean on = liked[0];
+            Ui.bg(() -> {
+                try {
+                    BiliApi.replyLike(cm.oid, cm.rpid, on, cm.type > 0 ? cm.type : 1);
+                } catch (Throwable t) {
+                    Ui.ui(() -> {
+                        liked[0] = !on;
+                        likeTv.setText(Ui.num(cm.like));
+                        Ui.setIconColor(likeTv, "heart", Ui.SUB);
+                        Ui.toast(c, "点赞失败：" + Ui.msg(t, "网络错误"));
+                    });
+                }
+            });
+        });
+        head.addView(likeTv);
         card.addView(head);
 
         TextView msg = Ui.text(c, "", 9, Ui.TEXT);
-        msg.setMaxLines(6);
-        msg.setEllipsize(android.text.TextUtils.TruncateAt.END);
         msg.setPadding(0, Ui.dp(c, 4), 0, 0);
         Emotes.apply(msg, cm.message);
+        Ui.noCopy(msg);
         card.addView(msg);
         if (cm.pics != null && !cm.pics.isEmpty()) {
             LinearLayout pics = Ui.row(c);
@@ -172,7 +239,15 @@ public final class Cards {
             card.addView(pics);
         }
         if (cm.replies > 0) {
-            card.addView(Ui.text(c, "共 " + cm.replies + " 条回复", 8, Ui.SUB));
+            TextView more = Ui.text(c, "共 " + cm.replies + " 条回复 ›", 8, Ui.ACCENT);
+            if (c instanceof android.app.Activity) {
+                more.setOnClickListener(v -> ((android.app.Activity) c).startActivity(
+                        ReplyInfoActivity.intent((android.app.Activity) c, cm.oid, cm.type,
+                                cm.rpid, cm.name, cm.message)));
+            } else {
+                more.setTextColor(Ui.SUB);
+            }
+            card.addView(more);
         }
         return card;
     }

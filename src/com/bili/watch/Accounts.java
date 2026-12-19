@@ -11,7 +11,7 @@ import java.util.List;
 
 /**
  * 多账号管理。
- * 存储与导入导出都使用与 Re-BiliTerminal 相同的 rebili.accounts (version=1) 结构：
+ * 存储与导入导出都使用与社区通用 rebili.accounts (version=1) 结构：
  * {"format":"rebili.accounts","version":1,"exported_at":<秒>,"accounts":[{mid,name,cookies,
  *  refresh_token,access_key,csrf,avatar}]}
  * 这样把别人导出的账号文件直接喂进来就能用，本应用导出的文件也能在别处还原。
@@ -52,7 +52,12 @@ public final class Accounts {
             a.accessKey = o.optString("access_key", "");
             a.csrf = o.optString("csrf", "");
             a.avatar = o.optString("avatar", "");
+            if (a.name.isEmpty() || a.name.equals("UID:" + a.mid)) {
+                String n = Prefs.get("name_of_" + a.mid);
+                if (!n.isEmpty()) a.name = n;
+            }
             if (a.name.isEmpty()) a.name = "UID:" + a.mid;
+            if (a.avatar.isEmpty()) a.avatar = Prefs.get("avatar_of_" + a.mid);
             return a;
         }
     }
@@ -171,31 +176,154 @@ public final class Accounts {
 
     private static void applyCookieDefaults(Account a) {
         if (a.cookies == null) a.cookies = "";
-        if (a.mid == 0) a.mid = Long.parseLong(cookieValue(a.cookies, "DedeUserID"));
+        a.cookies = a.cookies.replaceAll("\r?\n", "; ").replaceAll(";\\s*;", ";");
+        if (a.mid == 0) {
+            String m = cookieValue(a.cookies, "DedeUserID");
+            if (!m.isEmpty()) {
+                try {
+                    a.mid = Long.parseLong(m.trim());
+                } catch (Throwable ignored) {
+                }
+            }
+        }
         if (a.csrf.isEmpty()) a.csrf = cookieValue(a.cookies, "bili_jct");
         if (a.name.isEmpty() || a.name.equals("UID:" + a.mid)) {
             String n = Prefs.get("name_of_" + a.mid);
             if (!n.isEmpty()) a.name = n;
         }
+        if (a.avatar.isEmpty()) a.avatar = Prefs.get("avatar_of_" + a.mid);
+    }
+
+    /** 资料是否缺（只有 UID 或没头像）。 */
+    public static boolean stale(Account a) {
+        return a.mid > 0 && (a.avatar.isEmpty()
+                || a.name.isEmpty() || a.name.equals("UID:" + a.mid));
+    }
+
+    /** 拉一次公开资料（昵称 + 头像），写进账号表和 Prefs 缓存。 */
+    private static boolean hydrate(Account a) {
+        String n = "";
+        String face = "";
+        try {
+            JSONObject r = Net.get(Net.API + "/x/web-interface/card?mid=" + a.mid);
+            JSONObject d = r.optJSONObject("data");
+            JSONObject card = d == null ? null : d.optJSONObject("card");
+            if (card != null) {
+                n = card.optString("name", "");
+                face = card.optString("face", "");
+            }
+        } catch (Throwable ignored) {
+        }
+        if (n.isEmpty() || face.isEmpty()) {
+            try {
+                JSONObject r = Net.get(Net.sign(Net.API + "/x/space/wbi/acc/info?mid="
+                        + a.mid + "&platform=web"));
+                JSONObject d = r.optJSONObject("data");
+                if (d != null) {
+                    if (n.isEmpty()) n = d.optString("name", "");
+                    if (face.isEmpty()) face = d.optString("face", "");
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        if (face.startsWith("//")) face = "https:" + face;
+        boolean hit = false;
+        if (!n.isEmpty()) {
+            a.name = n;
+            Prefs.set("name_of_" + a.mid, n);
+            if (String.valueOf(a.mid).equals(Prefs.get("DedeUserID"))) {
+                Prefs.set("active_name", n);
+            }
+            hit = true;
+        }
+        if (a.avatar.isEmpty() && !face.isEmpty()) {
+            a.avatar = face;
+            Prefs.set("avatar_of_" + a.mid, face);
+            if (String.valueOf(a.mid).equals(Prefs.get("DedeUserID"))) {
+                Prefs.set("active_avatar", face);
+            }
+            hit = true;
+        }
+        return hit;
+    }
+
+    /** 补齐所有缺昵称/头像的账号；有更新时整表落盘。 */
+    public static synchronized void hydrateAll() {
+        List<Account> all = list();
+        boolean dirty = false;
+        for (Account a : all) {
+            if (stale(a) && hydrate(a)) dirty = true;
+        }
+        if (dirty) save(all);
     }
 
     public static String cookieValue(String cookies, String key) {
         if (cookies == null) return "";
-        for (String kv : cookies.split(";")) {
+        String text = cookies.replaceAll("\r?\n", "; ");
+        for (String kv : text.split(";")) {
             String t = kv.trim();
-            if (t.startsWith(key + "=")) return t.substring(key.length() + 1);
+            if (t.startsWith(key + "=")) return Net.safe(t.substring(key.length() + 1));
         }
         return "";
+    }
+
+    /** 从一段文本恢复单个账号；带 refresh_token 行的登录信息也能识别。 */
+    public static Account fromText(String text) {
+        if (text == null) return null;
+        List<Account> all = parse(text);
+        if (all.isEmpty()) return null;
+        Account a = all.get(0);
+        if (a.refreshToken.isEmpty()) a.refreshToken = pick(text, "refresh_token");
+        if (a.accessKey.isEmpty()) a.accessKey = pick(text, "access_key");
+        return a;
+    }
+
+    private static String pick(String text, String key) {
+        if (text == null) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile(key + "\\s*[=:]\\s*\"?(\\S+?)\"?(?:[,;}\\s]|$)")
+                .matcher(text);
+        return m.find() ? m.group(1) : "";
+    }
+
+    /** 移除某个账号（校验失败时清理脏数据用）。 */
+    public static void removeByMid(long mid) {
+        List<Account> all = list();
+        for (int i = all.size() - 1; i >= 0; i--) {
+            if (all.get(i).mid == mid) all.remove(i);
+        }
+        save(all);
     }
 
     /** 切换当前账号：把 cookie 串里的关键字段写进会话 prefs。 */
     public static void active(int index) {
         List<Account> all = list();
         if (index < 0 || index >= all.size()) return;
-        Account a = all.get(index);
+        activate(all.get(index));
+    }
+
+    /** 把某个账号直接设为当前登录态（并入账号表）。 */
+    public static void activate(Account a) {
+        if (a == null || a.cookies == null) return;
+        if (a.mid == 0) a.mid = Long.parseLong(cookieValue(a.cookies, "DedeUserID").isEmpty()
+                ? "0" : cookieValue(a.cookies, "DedeUserID"));
+        applyCookieDefaults(a);
+        List<Account> all = list();
+        boolean hit = false;
+        for (int i = 0; i < all.size(); i++) {
+            if (all.get(i).mid != 0 && all.get(i).mid == a.mid) {
+                Account old = all.get(i);
+                if (!old.name.isEmpty() && old.name.indexOf("UID:") != 0) a.name = old.name;
+                if (a.avatar.isEmpty()) a.avatar = old.avatar;
+                all.set(i, a);
+                hit = true;
+            }
+        }
+        if (!hit) all.add(a);
+        save(all);
         Prefs.set("SESSDATA", cookieValue(a.cookies, "SESSDATA"));
         Prefs.set("bili_jct", cookieValue(a.cookies, "bili_jct"));
-        Prefs.set("DedeUserID", cookieValue(a.cookies, "DedeUserID"));
+        Prefs.set("DedeUserID", a.mid > 0 ? String.valueOf(a.mid) : cookieValue(a.cookies, "DedeUserID"));
         Prefs.set("buvid3", cookieValue(a.cookies, "buvid3"));
         Prefs.set("buvid4", cookieValue(a.cookies, "buvid4"));
         Prefs.set("b_nut", cookieValue(a.cookies, "b_nut"));
@@ -220,6 +348,7 @@ public final class Accounts {
         a.accessKey = Prefs.get("access_key");
         a.refreshToken = Prefs.get("refresh_token");
         a.avatar = Prefs.get("active_avatar");
+        if (a.avatar.isEmpty()) a.avatar = Prefs.get("avatar_of_" + mid);
         if (a.name.isEmpty()) a.name = "UID:" + mid;
         return a;
     }

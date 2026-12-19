@@ -3,26 +3,30 @@ package com.bili.watch;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
+import android.view.Gravity;
 import android.view.View;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.widget.TextView;
 
 import java.util.List;
 
-/** 楼中楼：某条评论下的回复列表。 */
+/** 楼中楼：某条评论下的完整回复列表，可继续回复任意一层。 */
 public class ReplyInfoActivity extends Activity {
     private long oid, root;
-    private String title;
+    private int type = 1;
+    private String title, text;
     private LinearLayout list;
-    private int next = 0;
+    private TextView count;
+    private int next = 1, gen = 0;
     private boolean end = false, loading = false;
 
-    public static Intent intent(Activity c, long oid, long root, String title) {
+    public static Intent intent(Activity c, long oid, int type, long root, String title, String text) {
         Intent i = new Intent(c, ReplyInfoActivity.class);
         i.putExtra("oid", oid);
+        i.putExtra("type", type);
         i.putExtra("root", root);
         i.putExtra("title", title);
+        i.putExtra("text", text);
         return i;
     }
 
@@ -31,61 +35,114 @@ public class ReplyInfoActivity extends Activity {
         super.onCreate(b);
         oid = getIntent().getLongExtra("oid", 0);
         root = getIntent().getLongExtra("root", 0);
+        type = getIntent().getIntExtra("type", 1);
         title = getIntent().getStringExtra("title");
+        text = getIntent().getStringExtra("text");
         Ui.applyMetrics(this);
         setContentView(build());
         load();
     }
 
     private View build() {
-        FrameLayout frame = Ui.pageRoot(this);
-        LinearLayout page = Ui.col(this);
-        page.setPadding(Ui.dp(this, 8), Ui.statusH(this), Ui.dp(this, 8), 0);
-        page.addView(Ui.topBar(this, "回复 · " + (title == null ? "" : title), v -> finish(), null));
-        ScrollView scroll = new ScrollView(this);
-        scroll.setVerticalScrollBarEnabled(false);
-        list = Ui.col(this);
-        list.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 10));
-        scroll.addView(list);
-        page.addView(scroll, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        frame.addView(page, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        return frame;
+        Ui.Page g = Ui.page(this, "回复 · " + (title == null ? "" : title), null, 4, 10);
+        list = g.list;
+
+        LinearLayout head = Ui.col(this);
+        head.setBackground(Ui.glass(this, 12));
+        int pad = Ui.dp(this, 7);
+        head.setPadding(pad, Ui.dp(this, 6), pad, Ui.dp(this, 6));
+        LinearLayout top = Ui.row(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView who = Ui.text(this, (title == null ? "这条评论" : title) + " 的回复", 8.5f, Ui.ACCENT2);
+        who.setSingleLine(true);
+        top.addView(who, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        count = Ui.text(this, "", 7.5f, Ui.SUB);
+        top.addView(count);
+        head.addView(top);
+        if (text != null && !text.isEmpty()) {
+            TextView msg = Ui.text(this, "", 8.5f, Ui.TEXT);
+            msg.setPadding(0, Ui.dp(this, 3), 0, 0);
+            Emotes.apply(msg, text);
+            head.addView(msg);
+        }
+        TextView write = Ui.chip(this, "回复这条评论");
+        write.setOnClickListener(v -> Replies.compose(this, oid, type, root, root,
+                title == null ? "TA" : title, this::reload));
+        head.addView(write, Cards.fullWidth(this, 4));
+        list.addView(head, Cards.fullWidth(this, 4));
+        return g.root;
+    }
+
+    private void reload() {
+        gen++;
+        next = 1;
+        end = false;
+        loading = false;
+        while (list.getChildCount() > 1) list.removeViewAt(1);
+        load();
     }
 
     private void load() {
         if (loading || end) return;
         loading = true;
         final int pn = next;
+        final int g = gen;
         Ui.bg(() -> {
-            List<Models.Comment> got = null;
+            Models.CommentPage got = null;
             String err = null;
             try {
-                got = BiliApi.replyReplies(oid, root, pn);
+                got = BiliApi.commentReplies(oid, root, pn, type, 3);
             } catch (Throwable t) {
-                err = t.getMessage() == null ? "加载失败" : t.getMessage();
+                err = Ui.msg(t, "加载失败");
             }
-            final List<Models.Comment> cs = got;
+            final Models.CommentPage pg = got;
+            final List<Models.Comment> cs = pg == null ? null : pg.list;
             final String e = err;
             Ui.ui(() -> {
+                if (g != gen) return;
                 loading = false;
                 if (e != null) {
-                    list.addView(Cards.empty(this, e));
                     end = true;
+                    if (pn == 1) {
+                        list.addView(Cards.empty(this, e));
+                        TextView retry = Ui.button(this, "重试");
+                        retry.setOnClickListener(v -> {
+                            list.removeView(retry);
+                            end = false;
+                            loading = false;
+                            load();
+                        });
+                        list.addView(retry, Cards.fullWidth(this, 4));
+                    } else {
+                        Ui.toast(this, e);
+                    }
                     return;
                 }
-                for (Models.Comment c : cs) list.addView(Cards.comment(this, c), Cards.fullWidth(this, 4));
+                if (pn == 1) {
+                    while (list.getChildCount() > 1) list.removeViewAt(1);
+                    int total = pg.total > 0 ? pg.total : cs.size();
+                    count.setText(total <= 0 ? "暂无回复" : "共 " + total + " 条");
+                }
+                int before = list.getChildCount();
+                if (pn > 1 && before > 1 && list.getChildAt(before - 1) instanceof TextView) {
+                    list.removeViewAt(before - 1);
+                }
+                for (Models.Comment c : cs) {
+                    list.addView(Replies.row(this, oid, type, root, c, this::reload),
+                            Cards.fullWidth(this, 3));
+                }
                 next = pn + 1;
-                if (cs.isEmpty()) {
-                    end = true;
-                    if (list.getChildCount() == 0) list.addView(Cards.empty(this, "没有更多回复"));
-                } else {
-                    android.widget.TextView more = Ui.pill(this, "加载更多", false);
+                end = pg.end;
+                if (pn == 1 && cs.isEmpty()) {
+                    list.addView(Cards.empty(this, "还没有人回复，来抢个沙发"));
+                }
+                if (!end) {
+                    TextView more = Ui.button(this, "加载更多回复");
                     more.setOnClickListener(v -> {
                         list.removeView(more);
                         load();
                     });
-                    list.addView(more, Cards.fullWidth(this, 4));
+                    list.addView(more, Cards.fullWidth(this, 5));
                 }
             });
         });

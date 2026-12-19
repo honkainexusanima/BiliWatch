@@ -42,7 +42,7 @@ public final class Media {
 
     public static String mimeOf(String name, String url) {
         String s = (name == null ? "" : name) + " " + (url == null ? "" : url);
-        s = s.toLowerCase();
+        s = s.toLowerCase(java.util.Locale.ROOT);
         if (s.contains(".gif")) return "image/gif";
         if (s.contains(".webp")) return "image/webp";
         if (s.contains(".png")) return "image/png";
@@ -53,15 +53,21 @@ public final class Media {
     public static JSONObject upload(Activity a, Uri uri, String fileName) throws IOException {
         byte[] data = readBytes(a, uri, 8 * 1024 * 1024);
         if (data.length < 64) throw new IOException("图片为空");
+        String mime = null;
+        try {
+            mime = a.getContentResolver().getType(uri);
+        } catch (Throwable ignored) {
+        }
+        if (mime == null || !mime.startsWith("image/")) mime = mimeOf(fileName, uri.toString());
         String name = fileName == null || fileName.isEmpty()
-                ? "img_" + System.currentTimeMillis() + (mimeOf(null, uri.toString()).equals("image/gif") ? ".gif" : ".png")
+                ? "img_" + System.currentTimeMillis() + (mime.equals("image/gif") ? ".gif" : ".png")
                 : fileName;
         Map<String, String> fields = new HashMap<>();
         fields.put("biz", "new_dyn");
         fields.put("category", "daily");
         fields.put("csrf", Prefs.get("bili_jct"));
         String url = UPLOAD + "?csrf=" + Net.enc(Prefs.get("bili_jct"));
-        JSONObject r = Net.postMultipart(url, fields, "file_up", name, data, mimeOf(name, uri.toString()));
+        JSONObject r = Net.postMultipart(url, fields, "file_up", name, data, mime);
         JSONObject d = r.optJSONObject("data");
         if (d == null) throw new IOException("上传返回为空");
         if (d.optString("image_url", d.optString("url", "")).isEmpty()) {
@@ -113,7 +119,7 @@ public final class Media {
     }
 
     public static boolean isGif(String url) {
-        return url != null && url.toLowerCase().contains(".gif");
+        return url != null && url.toLowerCase(java.util.Locale.ROOT).contains(".gif");
     }
 
     /** 静图/动图都能显示的视图。 */
@@ -141,12 +147,6 @@ public final class Media {
             Ui.toast(a, "图片地址为空");
             return;
         }
-        int w = Ui.availWidth(a) - Ui.dp(a, 18);
-        int h = w * 3 / 4;
-        FrameLayout wrap = new FrameLayout(a);
-        wrap.setPadding(Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 6), Ui.dp(a, 6));
-        android.view.View v = imageView(a, url, w, h);
-        wrap.addView(v, new FrameLayout.LayoutParams(w, h, Gravity.CENTER));
-        Sheet.view(a, "", wrap, "关闭", null);
+        a.startActivity(ImageViewerActivity.intent(a, url));
     }
 }

@@ -123,11 +123,11 @@ public final class Update {
     }
 
     public static void manual(Activity a) {
-        Ui.toast(a, "正在通过 GitHub 检查更新…");
+        Ui.toast(a, "检查更新中…");
         check(a, (info, error) -> {
             if (info == null) {
                 alert(a, "检查更新失败", (error == null ? "无法读取更新清单" : error)
-                        + "\n\n请确认手表已联网后重试。");
+                        + "\n\n请联网后重试。");
                 return;
             }
             if (info.code <= myCode(a)) {
@@ -142,7 +142,7 @@ public final class Update {
 
     private static void dialog(final Activity a, final Info info, boolean manual) {
         String notes = info.notes == null ? "" : info.notes.trim();
-        if (notes.isEmpty()) notes = "包含问题修复与体验改进。";
+        if (notes.isEmpty()) notes = "含问题修复与改进";
         String text = "当前 " + myName(a) + " → " + info.name
                 + "\n\n新功能：\n" + notes
                 + (info.size > 0 ? "\n\n安装包 " + (info.size / 1024) + " KB" : "");
@@ -151,7 +151,6 @@ public final class Update {
         tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.sp(a, 9));
         tv.setTextColor(Ui.TEXT);
         tv.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
-        tv.setMaxLines(9);
         tv.setMovementMethod(new ScrollingMovementMethod());
         Sheet.show(a, "发现新版本 " + info.name, tv, "下载", () -> download(a, info), "稍后", null);
     }
@@ -162,21 +161,15 @@ public final class Update {
         tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.sp(a, 9));
         tv.setTextColor(Ui.TEXT);
         tv.setPadding(Ui.dp(a, 8), Ui.dp(a, 4), Ui.dp(a, 8), Ui.dp(a, 4));
-        tv.setMaxLines(14);
         tv.setMovementMethod(new ScrollingMovementMethod());
         Sheet.view(a, title, tv, "知道了", null);
     }
 
-    private static void openUrl(Activity a, String url) {
-        try {
-            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        } catch (Throwable t) {
-            Ui.toast(a, "没有可用的浏览器");
-        }
-    }
 
     private static void download(final Activity a, final Info info) {
         Ui.toast(a, "开始下载 " + info.name + " 安装包…");
+        final Progress.Ticket tk = Progress.begin(a, "下载新版本 " + info.name);
+        tk.update("正在取安装包 " + (info.size > 0 ? "· " + info.size / 1024 + " KB" : ""), -1);
         Ui.bg(() -> {
             String err = null;
             File apk = null;
@@ -195,7 +188,7 @@ public final class Update {
                         data = fetchBytes(info.doubao);
                     } catch (Exception e) {
                         if (first != null) {
-                            err = "GitHub 下载失败，备用源也失败：" + e.getMessage();
+                            err = "下载失败，备用源也不行" + e.getMessage();
                         } else {
                             err = e.getMessage();
                         }
@@ -223,9 +216,11 @@ public final class Update {
             final String fe = err;
             Ui.ui(() -> {
                 if (f == null) {
+                    tk.fail("下载失败：" + (fe == null ? "未知错误" : fe));
                     alert(a, "下载失败", fe == null ? "未知错误" : fe);
                     return;
                 }
+                tk.done("安装包已下载，正在校验安装");
                 install(a, f);
             });
         });
@@ -233,7 +228,7 @@ public final class Update {
 
     private static void install(Activity a, File apk) {
         if (android.os.Build.VERSION.SDK_INT >= 26 && !a.getPackageManager().canRequestPackageInstalls()) {
-            Ui.toast(a, "请允许安装未知应用后，再点一次检查更新");
+            Ui.toast(a, "允许装未知应用再试");
             try {
                 a.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                         Uri.parse("package:" + a.getPackageName())));
@@ -248,7 +243,7 @@ public final class Update {
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             a.startActivity(i);
         } catch (Throwable t) {
-            Ui.toast(a, "打不开安装器，请到文件管理器安装：" + apk.getName());
+            Ui.toast(a, "打不开安装器，用文件管理器" + apk.getName());
         }
     }
 
@@ -302,7 +297,7 @@ public final class Update {
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         byte[] d = md.digest(data);
         StringBuilder sb = new StringBuilder();
-        for (byte b : d) sb.append(String.format("%02x", b & 0xff));
+        for (byte b : d) sb.append(String.format(java.util.Locale.US, "%02x", b & 0xff));
         return sb.toString();
     }
 }

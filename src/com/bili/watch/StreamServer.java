@@ -24,6 +24,14 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class StreamServer {
 
     private static final Map<String, String> URLS = new ConcurrentHashMap<>();
+    /** 每个 token 最后一次请求的起始字节，用来判定"大跨度 seek"。 */
+    private static final Map<String, Long> LAST_POS = new ConcurrentHashMap<>();
+    private static final Map<String, Socket> LIVE = new ConcurrentHashMap<>();
+    /** 被大跳取消的整段缓存，别再重下（否则会一直跟播放抢带宽）。 */
+    private static final java.util.Set<String> CANCEL_CACHE =
+            java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private static final Map<String, java.io.File> CACHE_DEST = new ConcurrentHashMap<>();
+    private static final long SEEK_JUMP = 4L * 1024L * 1024L;
     private static final java.util.Set<String> RUNNING =
             java.util.Collections.newSetFromMap(new ConcurrentHashMap<>());
     private static ServerSocket server;
@@ -48,7 +56,7 @@ public final class StreamServer {
     private static void ensure() {
         if (server != null && !server.isClosed()) return;
         try {
-            server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+            server = new ServerSocket(0, 16, InetAddress.getByName("0.0.0.0"));
             port = server.getLocalPort();
             Thread t = new Thread(() -> {
                 while (!server.isClosed()) {
@@ -68,8 +76,53 @@ public final class StreamServer {
         }
     }
 
-    public static void release() {
+    /** 局域网 IPv4（投屏给电视用），取不到返回 null。 */
+    public static String lanIp() {
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> it =
+                    java.net.NetworkInterface.getNetworkInterfaces();
+            while (it.hasMoreElements()) {
+                java.net.NetworkInterface ni = it.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) continue;
+                java.util.Enumeration<java.net.InetAddress> as = ni.getInetAddresses();
+                while (as.hasMoreElements()) {
+                    java.net.InetAddress a = as.nextElement();
+                    if (a instanceof java.net.Inet4Address && a.isSiteLocalAddress()) {
+                        return a.getHostAddress();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    /** 发布到局域网：返回电视可访问的 URL；未联网返回 null。 */
+    public static String publishLan(String url) {
+        ensure();
+        String ip = lanIp();
+        if (port <= 0 || ip == null) return null;
+        String token = UUID.randomUUID().toString().replace("-", "");
+        URLS.put(token, url);
+        return "http://" + ip + ":" + port + "/s/" + token;
+    }
+
+    public static synchronized void release() {
+        for (Socket s : LIVE.values()) {
+            try {
+                s.close();
+            } catch (Throwable ignored) {
+            }
+        }
+        LIVE.clear();
         URLS.clear();
+        LAST_POS.clear();
+        try {
+            if (server != null) server.close();
+        } catch (Throwable ignored) {
+        }
+        server = null;
+        port = 0;
     }
 
     /**
@@ -78,13 +131,15 @@ public final class StreamServer {
      */
     public static void cache(final String url, final java.io.File dest) {
         if (url == null || dest == null || dest.exists() || !url.contains(".mp4")) return;
+        if (CANCEL_CACHE.contains(url)) return;
         final String key = dest.getAbsolutePath();
         if (!RUNNING.add(key)) return;
+        CACHE_DEST.put(url, dest);
         Thread t = new Thread(() -> {
             java.io.File tmp = new java.io.File(key + ".part");
             try {
-                long n = download(url, tmp, null);
-                if (n > 1024) {
+                long n = download(url, tmp, null, true);
+                if (n > 1024 && !CANCEL_CACHE.contains(url)) {
                     if (!tmp.renameTo(dest)) tmp.delete();
                 } else {
                     tmp.delete();
@@ -157,6 +212,7 @@ public final class StreamServer {
                 } catch (NumberFormatException ignored) {
                 }
             }
+            if (noted(token, s, start)) cancelCache(url);
             c = open(url, start > 0 ? range : null);
             int code = c.getResponseCode();
             long total = c.getContentLength();
@@ -208,7 +264,7 @@ public final class StreamServer {
             out.flush();
             InputStream body = c.getInputStream();
             long skip = upstreamPartial ? 0 : start;
-            byte[] buf = new byte[8192];
+            byte[] buf = new byte[16384];
             while (skip > 0) {
                 long k = body.skip(skip);
                 if (k <= 0) {
@@ -223,9 +279,9 @@ public final class StreamServer {
             long sent = 0;
             while ((n = body.read(buf)) > 0) {
                 out.write(buf, 0, n);
-                out.flush();
-                sent += n;
+                sent += n;      // 不要再逐块 flush：每 8KB 一次 flush 会把吞吐拖死，导致播放器反复断流重连
             }
+            out.flush();
             body.close();
         } catch (Throwable t) {
             android.util.Log.e("BW", "proxy err " + t);
@@ -235,6 +291,45 @@ public final class StreamServer {
                 s.close();
             } catch (IOException ignored) {
             }
+        }
+    }
+
+    /**
+     * 记录本次请求的起始字节。若和上一次相差超过 4MB（典型的大跨度拖动），
+     * 就把旧连接断开：旧连接还在从被跳过的区段往外吐数据，只会白占带宽。
+     */
+    private static boolean noted(String token, Socket s, long start) {
+        Long old = LAST_POS.put(token, start);
+        Socket prev = LIVE.put(token, s);
+        boolean jump = old != null && Math.abs(start - old) > SEEK_JUMP;
+        if (jump && prev != null && prev != s) {
+            try {
+                prev.close();
+            } catch (IOException ignored) {
+            }
+        }
+        return jump;
+    }
+
+    /** 大跳之后停掉整段缓存：只留播放器真正要的目标段。 */
+    /** 退出播放器时用：停掉这个链接的后台整段缓存，并标记别再重下。 */
+    public static void cancel(String url) {
+        if (url == null) return;
+        cancelCache(url);
+    }
+
+    /** 恢复下载前清掉取消标记，否则同链接会立刻被中断。 */
+    public static void allow(String url) {
+        if (url != null) CANCEL_CACHE.remove(url);
+    }
+
+    private static void cancelCache(String url) {
+        if (url == null || !url.startsWith("http")) return;
+        if (!CANCEL_CACHE.add(url)) return;
+        java.io.File dest = CACHE_DEST.get(url);
+        if (dest != null) {
+            java.io.File part = new java.io.File(dest.getAbsolutePath() + ".part");
+            if (part.exists()) part.delete();
         }
     }
 
@@ -298,21 +393,35 @@ public final class StreamServer {
 
     /** 走同一个中转下载整段文件（也算一次“边收边写”）。 */
     public static long download(String url, java.io.File out, Progress p) throws IOException {
+        return download(url, out, p, false);
+    }
+
+    /**
+     * watchCancel=true 时每读一块都看是否被"大跨度 seek"取消：
+     * 快进/快退只保目标段，被跳过的区间不再继续往磁盘灌。
+     */
+    public static long download(String url, java.io.File out, Progress p,
+                                boolean watchCancel) throws IOException {
+        long resume = out.isFile() ? out.length() : 0;
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(20000);
         for (Map.Entry<String, String> e : headers().entrySet()) {
             c.setRequestProperty(e.getKey(), e.getValue());
         }
+        if (resume > 0) c.setRequestProperty("Range", "bytes=" + resume + "-");
         int code = c.getResponseCode();
         if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
+        boolean part = code == 206;
         InputStream in = c.getInputStream();
-        long total = c.getContentLength();
-        FileOutputStream fo = new FileOutputStream(out);
+        long total = part ? resume + c.getContentLength() : c.getContentLength();
+        FileOutputStream fo = new FileOutputStream(out, part);
         byte[] buf = new byte[16 * 1024];
-        long done = 0;
+        long done = part ? resume : 0;
+        if (p != null && part) p.onProgress(done, total);
         int n;
         while ((n = in.read(buf)) > 0) {
+            if (watchCancel && CANCEL_CACHE.contains(url)) break;
             fo.write(buf, 0, n);
             done += n;
             if (p != null) p.onProgress(done, total);

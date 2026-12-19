@@ -46,7 +46,7 @@ public class QueueActivity extends Activity {
         hero.addView(clear);
         page.addView(hero, Cards.fullWidth(this, 5));
 
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = Ui.scrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list = Ui.col(this);
@@ -64,7 +64,7 @@ public class QueueActivity extends Activity {
         List<Models.Video> q = PlayQueue.items;
         countTv.setText(q.isEmpty() ? "队列为空" : "共 " + q.size() + " 条 · 当前第 " + (PlayQueue.index + 1) + " 条");
         if (q.isEmpty()) {
-            list.addView(Cards.empty(this, "从任意列表进视频，队列会在播放时自动建立"));
+            list.addView(Cards.empty(this, "进视频时自动建队列"));
             return;
         }
         for (int i = 0; i < q.size(); i++) {
@@ -85,7 +85,7 @@ public class QueueActivity extends Activity {
             sub.setSingleLine(true);
             col.addView(sub);
             row.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-            TextView del = Ui.chip(this, "删");
+            FrameLayout del = Ui.iconChip(this, "删"); del.setMinimumWidth(Ui.dp(this, 30)); del.setMinimumHeight(Ui.dp(this, 22));
             del.setOnClickListener(x -> {
                 if (PlayQueue.index > idx) PlayQueue.index--;
                 else if (PlayQueue.index == idx) PlayQueue.index = -1;
@@ -96,7 +96,7 @@ public class QueueActivity extends Activity {
             row.setOnClickListener(x -> jump(idx));
             list.addView(row, Cards.fullWidth(this, 3));
         }
-        TextView foot = Ui.text(this, "点条目直接从该视频继续播放", 8, Ui.SUB);
+        TextView foot = Ui.text(this, "点条目直接播", 8, Ui.SUB);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, Ui.dp(this, 6), 0, 0);
         list.addView(foot);
@@ -105,7 +105,7 @@ public class QueueActivity extends Activity {
     private void jump(int idx) {
         Models.Video v = PlayQueue.at(idx);
         if (v == null || v.bvid.isEmpty()) {
-            Ui.toast(this, "这条没有视频地址，无法播放");
+            Ui.toast(this, "没有地址，播不了");
             return;
         }
         Intent i = new Intent(this, VideoDetailActivity.class);

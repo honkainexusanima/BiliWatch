@@ -175,7 +175,9 @@ public final class LiveReserve {
                 nm.createNotificationChannel(ch);
             }
             PendingIntent pi = PendingIntent.getActivity(c, (int) roomId,
-                    LiveRoomActivity.intent(c, roomId, title), PendingIntent.FLAG_UPDATE_CURRENT);
+                    LiveRoomActivity.intent(c, roomId, title),
+                    PendingIntent.FLAG_UPDATE_CURRENT
+                            | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
                     ? new Notification.Builder(c, CHANNEL)
                     : new Notification.Builder(c);

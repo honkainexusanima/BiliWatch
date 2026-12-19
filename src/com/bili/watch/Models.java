@@ -27,6 +27,24 @@ public final class Models {
         public int videos = 1;
     }
 
+    /** 专栏（文章）。 */
+    public static class Article {
+        public long id = 0;
+        public long mid = 0;
+        public String title = "";
+        public String cover = "";
+        public String author = "";
+        public String face = "";
+        public String content = "";
+        public long view = 0;
+        public long like = 0;
+        public long coin = 0;
+        public long favorite = 0;
+        public long share = 0;
+        public long reply = 0;
+        public long pubdate = 0;
+    }
+
     public static class Page {
         public long cid;
         public int page;
@@ -44,6 +62,13 @@ public final class Models {
         public int count = 0;
         public int extra = 0;
         public boolean live = false;
+        /** 这一条是用户（关注/粉丝/私信/搜索用户），列表按头像 + 昵称 + UID 排版。 */
+        public boolean user = false;
+        /** 附加展示：漫画题材、会员购票价/售卖状态/城市。 */
+        public String style = "";
+        public String price = "";
+        public String sale = "";
+        public String city = "";
 
         public Item() {}
 
@@ -66,6 +91,10 @@ public final class Models {
         public boolean faved = false;
         public String tname = "";
         public List<Page> pages = new ArrayList<>();
+        public List<String> tags = new ArrayList<>();
+        public long seasonId = 0;
+        public String seasonTitle = "";
+        public boolean interactive = false;
     }
 
     /** 一条图文动态。 */
@@ -80,6 +109,16 @@ public final class Models {
         public int comments = 0;
         public int forwards = 0;
         public java.util.List<String> pics = new java.util.ArrayList<>();
+        public long voteId = 0;
+        public String voteTitle = "";
+    }
+
+    /** 一页用户动态（space 动态接口带游标）。 */
+    public static class DynamicPage {
+        public int code = 0;
+        public String offset = "";
+        public boolean more = false;
+        public java.util.List<Dynamic> items = new java.util.ArrayList<>();
     }
 
     /** 一条私信。 */
@@ -101,7 +140,14 @@ public final class Models {
         public int replies = 0;
         public long rpid = 0;
         public long oid = 0;
+        public long mid = 0;
+        /** 评论所属业务：1 视频，11 动态，12 专栏。 */
+        public int type = 1;
+        /** 楼中楼里被回复的那条 rpid（0 表示直接回复根评论）。 */
+        public long parent = 0;
         public java.util.List<String> pics = new java.util.ArrayList<>();
+        /** 楼中楼预览（主接口自带，最多 3 条）。 */
+        public java.util.List<Comment> subs = new java.util.ArrayList<>();
     }
 
     /** 一条弹幕。 */
@@ -109,6 +155,8 @@ public final class Models {
         public double time = 0;
         public int mode = 1;
         public int color = 0xFFFFFF;
+        /** 字号：官方 18 小 / 25 中 / 36 大，缺省按中号。 */
+        public int size = 25;
         public String text = "";
     }
 
@@ -116,6 +164,8 @@ public final class Models {
         public List<Comment> list = new ArrayList<>();
         public int next = 0;
         public boolean end = true;
+        /** 服务端报的总条数，-1 表示没拿到（楼中楼用 page.count）。 */
+        public int total = -1;
     }
 
     public static class PlayInfo {
@@ -125,6 +175,7 @@ public final class Models {
         public int quality = 0;
         public long size = 0;
         public boolean dash = false;
+        public long graphVersion = 0;
 
         public String qualityName() {
             switch (quality) {
@@ -181,5 +232,42 @@ public final class Models {
         public long follower = 0;
         public boolean vip = false;
         public long exp = 0;
+        public long expNext = 0;
+        public long bcoin = 0;
+        public long vipDue = 0;
+        public String birthday = "";
+        public String rank = "";
+        public String sign = "";
+        public long videoCount = 0;
+        public long view = 0;
+        public long likes = 0;
+        /** UP 主的直播间号，0 表示没开播/没有直播间。 */
+        public long liveRoom = 0;
+        public boolean living = false;
+    }
+
+    /** 直播间粉丝勋章。 */
+    public static class Medal {
+        public String name = "";
+        public int level = 0;
+        public long roomId = 0;
+        public String upName = "";
+        public boolean lit = false;
+        public long intimacy = 0;
+    }
+
+    /** 互动视频的一个选项。 */
+    public static class Choice {
+        public String text = "";
+        public long cid = 0;
+        public long edge = 0;
+    }
+
+    /** 互动视频当前模块。 */
+    public static class Interact {
+        public String title = "";
+        public long edge = 0;
+        public boolean leaf = false;
+        public List<Choice> choices = new ArrayList<>();
     }
 }

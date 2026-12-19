@@ -18,7 +18,7 @@ import java.util.Map;
 /**
  * 全应用备份 / 恢复。
  * 一个文件里同时装下：账号表（rebili.accounts v1 兼容）+ 全部设置项 + 收藏夹快捷项等本地数据。
- * 恢复时既吃本应用的 biliwatch.backup，也吃 Re-BiliTerminal 的 rebili.accounts（只导入账号）。
+ * 恢复时既吃本应用的 biliwatch.backup，也吃通用的 rebili.accounts（只导入账号）。
  */
 public final class Backup {
 

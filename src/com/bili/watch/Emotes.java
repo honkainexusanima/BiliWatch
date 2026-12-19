@@ -115,11 +115,13 @@ public final class Emotes {
             byte[] data = Net.bytes(url, Net.baseHeaders("https://www.bilibili.com/"));
             Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length);
             if (b == null) {
+                if (FAILED.size() >= 300) FAILED.clear();
                 FAILED.put(key, 1);
                 return;
             }
             int h = Math.max(12, px);
             int w = Math.max(12, b.getWidth() * h / Math.max(1, b.getHeight()));
+            if (CACHE.size() >= 96) CACHE.clear();
             CACHE.put(key, Bitmap.createScaledBitmap(b, w, h, true));
         } catch (Throwable t) {
             FAILED.put(key, 1);
@@ -136,6 +138,7 @@ public final class Emotes {
         if (m.isEmpty()) {
             tv.setText(text);
             for (Object[] o : PENDING) if (o[0] == tv) return;
+            if (PENDING.size() >= 40) PENDING.clear();
             PENDING.add(new Object[]{tv, text});
             if (!booting) {
                 booting = true;
@@ -213,7 +216,7 @@ public final class Emotes {
             row.addView(iv, lp);
             if (++col >= 7) col = 0;
         }
-        ScrollView sc = new ScrollView(a);
+        ScrollView sc = Ui.scrollView(a);
         sc.setVerticalScrollBarEnabled(false);
         sc.addView(box);
         Sheet.show(a, "表情 · 点一下插入", sc, "清空输入", () -> et.setText(""),

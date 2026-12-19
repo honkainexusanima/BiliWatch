@@ -35,11 +35,6 @@ public class GifView extends View {
         });
     }
 
-    public void setMovie(Movie m) {
-        movie = m;
-        start = 0;
-        invalidate();
-    }
 
     public String url() {
         return url;

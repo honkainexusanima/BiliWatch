@@ -51,7 +51,7 @@ public class ChatActivity extends Activity {
         body.setPadding(Ui.dp(this, 8), Ui.statusH(this), Ui.dp(this, 8), 0);
         body.addView(Ui.topBar(this, name, v -> finish(), null));
 
-        scroll = new ScrollView(this);
+        scroll = Ui.scrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         list = Ui.col(this);
         list.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 6));
@@ -73,7 +73,7 @@ public class ChatActivity extends Activity {
         TextView emo = Ui.chip(this, "表情");
         emo.setOnClickListener(v -> Emotes.showPanel(this, input));
         bar.addView(emo);
-        TextView pic = Ui.chip(this, "图");
+        FrameLayout pic = Ui.iconChip(this, "图"); pic.setMinimumWidth(Ui.dp(this, 30)); pic.setMinimumHeight(Ui.dp(this, 22));
         pic.setOnClickListener(v -> pickPic());
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -99,7 +99,7 @@ public class ChatActivity extends Activity {
             try {
                 got = BiliApi.chatHistory(talker);
             } catch (Throwable t) {
-                err = t.getMessage() == null ? "消息加载失败" : t.getMessage();
+                err = Ui.msg(t, "消息加载失败");
             }
             final List<Models.Msg> msgs = got;
             final String fe = err;
@@ -110,7 +110,7 @@ public class ChatActivity extends Activity {
                     return;
                 }
                 if (msgs.isEmpty()) {
-                    list.addView(Cards.empty(this, "还没有聊过，打个招呼吧"));
+                    list.addView(Cards.empty(this, "还没聊过"));
                     return;
                 }
                 msgs.sort(Comparator.comparingLong(a -> a.ts));
@@ -161,8 +161,11 @@ public class ChatActivity extends Activity {
                 JSONObject c = new JSONObject().put("content", text);
                 BiliApi.sendChat(talker, 1, c.toString());
             } catch (Throwable t) {
-                android.util.Log.d("CHAT", "send fail " + t, t);
-                Ui.ui(() -> Ui.toast(this, "发送失败：" + t.getMessage()));
+                final String msg = Ui.msg(t, "发送失败");
+                Ui.ui(() -> {
+                    Ui.toast(this, "发送失败：" + msg);
+                    if (input != null && input.getText().toString().trim().isEmpty()) input.setText(text);
+                });
             }
         });
     }

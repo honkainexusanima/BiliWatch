@@ -18,16 +18,20 @@ echo "[2/6] aapt2 link"
 echo "[3/6] javac"
 find "$ROOT/src" -name '*.java' > "$OUT/sources.txt"
 find "$OUT/gen" -name '*.java' >> "$OUT/sources.txt"
-if ! javac -source 8 -target 8 -encoding UTF-8 -bootclasspath "$AJ:$BT/core-lambda-stubs.jar" -d "$OUT/classes" @"$OUT/sources.txt" > "$OUT/javac.log" 2>&1; then
+if ! javac -g:none -source 8 -target 8 -encoding UTF-8 -bootclasspath "$AJ:$BT/core-lambda-stubs.jar" -d "$OUT/classes" @"$OUT/sources.txt" > "$OUT/javac.log" 2>&1; then
   cat "$OUT/javac.log"; echo "COMPILE FAILED"; exit 1
 fi
 cat "$OUT/javac.log"
 echo "[4/6] d8"
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
-"$BT/d8" --release --min-api 19 --lib "$AJ" --output "$OUT/dex" @"$OUT/classes.txt"
+"$JAVA_HOME/bin/java" -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 \
+  --release --min-api 24 --lib "$AJ" --pg-conf "$ROOT/tools/keep.pro" \
+  --output "$OUT/dex" @"$OUT/classes.txt" 
+echo "[4.5/6] slim dex (drop debug info)"
+bash "$ROOT/tools/slimdex.sh" "$OUT/dex/classes.dex" || echo "WARN: slimdex failed, keep original dex"
 echo "[5/6] package"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
-(cd "$OUT/dex" && zip -q -j "$OUT/unsigned.apk" classes.dex)
+python3 "$ROOT/tools/zipzopfli.py" "$OUT/base.apk" "$OUT/dex/classes.dex" "$OUT/unsigned.apk"
 echo "[6/6] align + sign"
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 KS=$ROOT/keystore.jks
@@ -36,8 +40,13 @@ if [ ! -f "$KS" ]; then
     -alias biliwatch -keyalg RSA -keysize 2048 -validity 36500 \
     -dname "CN=Bili Watch, OU=ThirdParty, O=Unofficial, L=Baoji, ST=Shaanxi, C=CN" >/dev/null 2>&1
 fi
-"$BT/apksigner" sign --ks "$KS" --ks-pass pass:biliwatch --key-pass pass:biliwatch \
+"$BT/apksigner" sign --v1-signing-enabled=false --v3-signing-enabled=false --ks "$KS" --ks-pass pass:biliwatch --key-pass pass:biliwatch \
   --out "$OUT/BiliWatch.apk" "$OUT/aligned.apk"
+"$BT/zipalign" -c 4 "$OUT/BiliWatch.apk"
+echo "[7/7] trim sig padding"
+python3 "$ROOT/tools/strip_sigpad.py" "$OUT/BiliWatch.apk" "$OUT/slim.apk" >/dev/null
+mv "$OUT/slim.apk" "$OUT/BiliWatch.apk"
+"$BT/apksigner" verify --min-sdk-version 24 "$OUT/BiliWatch.apk"
 "$BT/zipalign" -c 4 "$OUT/BiliWatch.apk"
 echo "OK: $OUT/BiliWatch.apk"
 ls -lh "$OUT/BiliWatch.apk"

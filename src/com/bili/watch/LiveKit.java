@@ -25,9 +25,15 @@ public final class LiveKit {
 
     /** 取直播流地址：优先 m3u8（ts / fmp4），优先 avc，最后才退回 durl。 */
     public static String playUrl(long roomId) throws IOException {
+        return playUrl(roomId, Prefs.getInt("live_qn", 150));
+    }
+
+    /** 指定清晰度取流（qn: 10000 原画 / 400 蓝光 / 250 超清 / 150 高清 / 80 流畅）。 */
+    public static String playUrl(long roomId, int qn) throws IOException {
         Net.ensureDevice();
         JSONObject r = Net.get(LIVE + "/xlive/web-room/v2/index/getRoomPlayInfo?room_id=" + roomId
-                + "&qn=150&protocol=0,1&format=0,1,2&codec=0,1,2&platform=web&ptype=8&dolby=5", head(roomId));
+                + "&qn=" + qn + "&protocol=0,1&format=0,1,2&codec=0,1,2&platform=web&ptype=8&dolby=5",
+                head(roomId));
         JSONObject d = r.optJSONObject("data");
         JSONObject pr = d == null ? null : d.optJSONObject("playurl_info");
         JSONObject purl = pr == null ? null : pr.optJSONObject("playurl");
@@ -71,7 +77,7 @@ public final class LiveKit {
         JSONArray arr = durl == null ? null : durl.optJSONArray("durl");
         JSONObject first = arr == null ? null : arr.optJSONObject(0);
         if (first != null && !first.optString("url", "").isEmpty()) return first.optString("url", "");
-        throw new IOException("直播间暂未开播或没有可用线路");
+        throw new IOException("未开播或无可用线路");
     }
 
     /** 开播状态：live=true 表示正在直播。 */
@@ -82,6 +88,7 @@ public final class LiveKit {
         Models.Item it = new Models.Item();
         it.id = roomId;
         if (d == null) return it;
+        it.key = String.valueOf(d.optLong("uid", 0));
         it.title = plain(d.optString("title", ""));
         it.sub = plain(d.optString("area_name", ""));
         it.count = d.optInt("online", 0);

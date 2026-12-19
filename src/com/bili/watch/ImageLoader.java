@@ -1,6 +1,7 @@
 package com.bili.watch;
 
 import android.content.ComponentCallbacks2;
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.LruCache;
@@ -22,7 +23,7 @@ public final class ImageLoader {
 
     static {
         long heap = Runtime.getRuntime().maxMemory();
-        MEM_LIMIT = (int) Math.max(2L * 1024 * 1024, Math.min(6L * 1024 * 1024, heap / 16));
+        MEM_LIMIT = (int) Math.max(1536L * 1024, Math.min(2560L * 1024, heap / 32));
         MEM = new LruCache<String, Bitmap>(MEM_LIMIT) {
             @Override
             protected int sizeOf(String key, Bitmap value) {
@@ -32,8 +33,14 @@ public final class ImageLoader {
     }
 
     private static final ExecutorService POOL = Executors.newFixedThreadPool(2);
+    private static int writes;
 
     private ImageLoader() {}
+
+    /** 进播放页前清掉图片缓存，把内存让给解码器。 */
+    public static void clear() {
+        MEM.evictAll();
+    }
 
     /** 系统内存紧张时释放缓存，图片下次按需重载。 */
     public static void trimLater() {
@@ -42,7 +49,7 @@ public final class ImageLoader {
         app.registerComponentCallbacks(new ComponentCallbacks2() {
             @Override
             public void onTrimMemory(int level) {
-                if (level >= 10) MEM.evictAll();
+                if (level >= 5) MEM.evictAll();
             }
 
             @Override
@@ -107,6 +114,10 @@ public final class ImageLoader {
             fos.close();
             if (cache.exists()) cache.delete();
             jpg.renameTo(cache);
+            if (++writes % 60 == 0) {
+                Context app = App.get();
+                if (app != null) POOL.execute(() -> Store.trimImages(app));
+            }
             return b;
         } catch (Throwable t) {
             return null;
@@ -131,6 +142,22 @@ public final class ImageLoader {
     }
 
     private static void downloadTo(String url, File out) throws IOException {
+        if (url.startsWith("/") || url.startsWith("file:")) {
+            String path = url.startsWith("file:") ? url.replaceFirst("file://", "").replaceFirst("file:", "") : url;
+            java.io.File src = new java.io.File(path);
+            java.io.FileInputStream in = new java.io.FileInputStream(src);
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(out);
+            try {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
+                fo.flush();
+            } finally {
+                try { fo.close(); } catch (IOException ignored) {}
+                try { in.close(); } catch (IOException ignored) {}
+            }
+            return;
+        }
         HttpURLConnection conn = null;
         InputStream is = null;
         FileOutputStream fos = null;
@@ -142,6 +169,8 @@ public final class ImageLoader {
             conn.setRequestProperty("User-Agent", Net.ua());
             conn.setRequestProperty("Referer", Net.WEB);
             conn.setRequestProperty("Accept-Encoding", "identity");
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) throw new IOException("图片 HTTP " + code);
             is = conn.getInputStream();
             fos = new FileOutputStream(out);
             byte[] buf = new byte[8192];

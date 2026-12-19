@@ -5,6 +5,9 @@ import android.content.ContentValues;
 import android.database.Cursor;
 import android.database.MatrixCursor;
 import android.net.Uri;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
+import android.os.Binder;
 import android.os.Bundle;
 
 import org.json.JSONObject;
@@ -50,6 +53,11 @@ public class ScanSessionProvider extends ContentProvider {
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
         Bundle out = new Bundle();
+        if (!sameSigner()) {
+            out.putBoolean("ok", false);
+            out.putString("msg", "调用方签名不一致");
+            return out;
+        }
         if (!"import".equals(method)) {
             out.putBoolean("ok", false);
             out.putString("msg", "不支持的调用");
@@ -60,7 +68,7 @@ public class ScanSessionProvider extends ContentProvider {
             Accounts.Account a = Accounts.Account.fromJson(new JSONObject(json));
             if (a == null || a.cookies == null || a.cookies.trim().isEmpty() || a.mid <= 0) {
                 out.putBoolean("ok", false);
-                out.putString("msg", "账号数据缺少 Cookie 或 UID");
+                out.putString("msg", "缺 Cookie 或 UID");
                 return out;
             }
             Accounts.add(a);
@@ -75,6 +83,30 @@ public class ScanSessionProvider extends ContentProvider {
             out.putString("msg", "写入失败：" + (m == null || m.isEmpty() ? "数据格式错误" : m));
             return out;
         }
+    }
+
+    /** call() 不受 readPermission 保护，必须自己校验调用方与主应用同一证书。 */
+    private boolean sameSigner() {
+        try {
+            int uid = Binder.getCallingUid();
+            if (uid == android.os.Process.myUid()) return true;
+            PackageManager pm = getContext().getPackageManager();
+            String[] pkgs = pm.getPackagesForUid(uid);
+            if (pkgs == null) return false;
+            Signature[] mine = pm.getPackageInfo(getContext().getPackageName(),
+                    PackageManager.GET_SIGNATURES).signatures;
+            for (String pkg : pkgs) {
+                Signature[] theirs = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES).signatures;
+                if (theirs == null || mine == null || theirs.length != mine.length) continue;
+                boolean same = true;
+                for (int i = 0; i < mine.length; i++) {
+                    if (!mine[i].equals(theirs[i])) { same = false; break; }
+                }
+                if (same) return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     @Override

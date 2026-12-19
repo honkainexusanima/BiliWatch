@@ -19,7 +19,7 @@ import java.util.TreeMap;
 import java.util.zip.GZIPInputStream;
 
 /**
- * B 站请求层（参考 BiliTerminal-Revival / Re-BiliTerminal 的接口实现）：
+ * B 站请求层：
  * Web 端 Cookie 体系 + WBI 签名，appkey/appsec 只用于 TV 扫码取票。
  * 所有请求都带 buvid3，否则 ranking / rcmd 会返回 -352 风控。
  */
@@ -53,20 +53,62 @@ public final class Net {
                 + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chrome + " Mobile Safari/537.36";
     }
 
+    /** 请求头值：去掉换行/控制字符，但保留空格（UA、Accept、Referer 都靠空格分隔）。 */
+    public static String hdr(String v) {
+        if (v == null) return "";
+        StringBuilder b = new StringBuilder(v.length());
+        for (int i = 0, n = v.length(); i < n; i++) {
+            char c = v.charAt(i);
+            if (c >= 0x20 && c < 0x7f) b.append(c);
+        }
+        return b.toString();
+    }
+
+    /** Cookie 名值里不能有空格、引号和控制字符，贴过来的多行 cookie 常带这些。 */
+    public static String safe(String v) {
+        if (v == null) return "";
+        StringBuilder b = new StringBuilder(v.length());
+        for (int i = 0, n = v.length(); i < n; i++) {
+            char c = v.charAt(i);
+            if (c > 0x20 && c < 0x7f && c != '"') b.append(c);
+        }
+        return b.toString();
+    }
+
     /** 组装 Cookie：登录态 + 设备指纹。 */
+    private static final ThreadLocal<Boolean> IN_ENSURE = new ThreadLocal<>();
+
+    /** 没有 buvid3 时先补一张：B 站详情/评论/搜索在没有设备指纹时直接 412。 */
+    private static void ensureDeviceQuiet(String url) {
+        if (url == null) return;
+        if (!url.contains("api.bilibili.com") && !url.contains("passport.bilibili.com")) return;
+        if (!Prefs.get("buvid3").isEmpty()) return;
+        if (Boolean.TRUE.equals(IN_ENSURE.get())) return;
+        long last = Prefs.getLong("buvid_try", 0);
+        if (System.currentTimeMillis() - last < 60000) return;
+        Prefs.setLong("buvid_try", System.currentTimeMillis());
+        IN_ENSURE.set(Boolean.TRUE);
+        try {
+            ensureDevice();
+        } catch (Throwable ignored) {
+        } finally {
+            IN_ENSURE.remove();
+        }
+    }
+
     public static String cookie() {
         StringBuilder sb = new StringBuilder();
-        String sess = Prefs.get("SESSDATA");
+        String sess = safe(Prefs.get("SESSDATA"));
         if (!sess.isEmpty()) sb.append("SESSDATA=").append(sess).append("; ");
-        String csrf = Prefs.get("bili_jct");
+        String csrf = safe(Prefs.get("bili_jct"));
         if (!csrf.isEmpty()) sb.append("bili_jct=").append(csrf).append("; ");
-        String mid = Prefs.get("DedeUserID");
+        String mid = safe(Prefs.get("DedeUserID"));
         if (!mid.isEmpty()) sb.append("DedeUserID=").append(mid).append("; ");
-        String b3 = Prefs.get("buvid3");
+        String b3 = safe(Prefs.get("buvid3"));
         if (!b3.isEmpty()) sb.append("buvid3=").append(b3).append("; ");
-        String b4 = Prefs.get("buvid4");
+        String b4 = safe(Prefs.get("buvid4"));
         if (!b4.isEmpty()) sb.append("buvid4=").append(b4).append("; ");
-        String nut = Prefs.get("b_nut");
+        String nut = safe(Prefs.get("b_nut"));
         if (!nut.isEmpty()) sb.append("b_nut=").append(nut).append("; ");
         return sb.toString();
     }
@@ -86,7 +128,7 @@ public final class Net {
                         String name = o.optString("name", "");
                         if ("SESSDATA".equals(name) || "bili_jct".equals(name)
                                 || "DedeUserID".equals(name)) {
-                            Prefs.set(name, o.optString("value", ""));
+                            Prefs.set(name, safe(o.optString("value", "")));
                         }
                     }
                 }
@@ -110,10 +152,31 @@ public final class Net {
         h.put("Cookie", cookie());
         JSONObject r = exec(API + "/x/frontend/finger/spi", null, "GET", h);
         JSONObject d = r.optJSONObject("data");
-        if (d == null) return;
-        Prefs.set("buvid3", d.optString("b_3", ""));
+        String b3 = d == null ? "" : d.optString("b_3", "");
+        if (b3.isEmpty()) return;
+        Prefs.set("buvid3", b3);
         Prefs.set("buvid4", d.optString("b_4", ""));
         Prefs.set("b_nut", String.valueOf(System.currentTimeMillis() / 1000));
+    }
+
+    /** 只看 302 的 Location（b23.tv 短链展开用），拿不到返回空串。 */
+    public static String redirect(String url) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setRequestProperty("User-Agent", ua());
+            int code = c.getResponseCode();
+            String loc = c.getHeaderField("Location");
+            if (code >= 300 && code < 400 && loc != null) return loc;
+            return "";
+        } catch (Throwable t) {
+            return "";
+        } finally {
+            if (c != null) c.disconnect();
+        }
     }
 
     public static Map<String, String> baseHeaders(String referer) {
@@ -128,21 +191,41 @@ public final class Net {
         return h;
     }
 
+    /** 把状态码翻成人话，失败提示不再是一串 HTTP 404。 */
+    private static String friendly(int status, String text) {
+        switch (status) {
+            case 412: return "被风控拦住了（412），过一会儿再试";
+            case 403: return "接口拒绝了（403），可能需要登录";
+            case 404: return "内容不存在（404），可能已经删了";
+            case 429: return "请求太频繁（429），稍等再试";
+            case 502:
+            case 503:
+            case 504: return "服务器忙（" + status + "），稍后重试";
+            default:
+                String extra = text == null || text.trim().isEmpty() ? "" : " " + trimTo(text, 80);
+                return "请求失败（HTTP " + status + "）" + extra;
+        }
+    }
+
     public static JSONObject get(String url) throws IOException {
         return get(url, null);
     }
 
     public static JSONObject get(String url, Map<String, String> extra) throws IOException {
+        url = https(url);
+        ensureDeviceQuiet(url);
         Map<String, String> h = baseHeaders(WEB);
         if (extra != null) h.putAll(extra);
         IOException last = null;
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             try {
                 return exec(url, null, "GET", h);
             } catch (IOException e) {
                 last = e;
+                // 4xx 是接口在拒绝我们（412 风控、403 未登录、404 已删），再重试只会更糟
+                if (!retryable(e) || i == 2) throw e;
                 try {
-                    Thread.sleep(150);
+                    Thread.sleep(150L * (i + 1));
                 } catch (InterruptedException ie) {
                     Thread.currentThread().interrupt();
                     throw e;
@@ -152,6 +235,25 @@ public final class Net {
         throw last == null ? new IOException("网络错误") : last;
     }
 
+    /** 只有网络层错误和 5xx/429 值得重试。 */
+    private static boolean retryable(IOException e) {
+        String m = e.getMessage() == null ? "" : e.getMessage();
+        int hp = m.indexOf("HTTP ");
+        if (hp >= 0) {
+            int start = hp + 5;
+            int end = start;
+            while (end < m.length() && Character.isDigit(m.charAt(end))) end++;
+            try {
+                int code = Integer.parseInt(m.substring(start, end));
+                return code >= 500 || code == 429;
+            } catch (Throwable ignored) {
+            }
+        }
+        // 412/403/404 友好文案里没有 HTTP 前缀，但含中文提示，不重试
+        return !m.contains("风控") && !m.contains("拒绝了") && !m.contains("不存在")
+                && !m.contains("太频繁") && !m.contains("参数错误") && !m.contains("未登录");
+    }
+
     /** form 表单 POST（登录接口用）。 */
     public static JSONObject postForm(String url, String body) throws IOException {
         return postForm(url, body, null);
@@ -159,6 +261,8 @@ public final class Net {
 
     /** form 表单 POST，可覆盖请求头（直播接口要求 live.bilibili.com 的 Referer/Origin）。 */
     public static JSONObject postForm(String url, String body, Map<String, String> extra) throws IOException {
+        url = https(url);
+        ensureDeviceQuiet(url);
         Map<String, String> h = baseHeaders(WEB);
         if (extra != null) h.putAll(extra);
         h.put("Content-Type", "application/x-www-form-urlencoded");
@@ -167,6 +271,7 @@ public final class Net {
 
     /** JSON POST（动态发布等）。 */
     public static JSONObject postJson(String url, String json) throws IOException {
+        ensureDeviceQuiet(url);
         Map<String, String> h = baseHeaders(WEB);
         h.put("Content-Type", "application/json");
         return exec(url, json, "POST", h);
@@ -186,7 +291,7 @@ public final class Net {
             conn.setDoOutput(true);
             Map<String, String> h = baseHeaders(WEB);
             h.remove("Content-Type");
-            for (Map.Entry<String, String> e : h.entrySet()) conn.setRequestProperty(e.getKey(), e.getValue());
+            for (Map.Entry<String, String> e : h.entrySet()) conn.setRequestProperty(e.getKey(), hdr(e.getValue()));
             conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             java.io.DataOutputStream ds = new java.io.DataOutputStream(out);
@@ -214,7 +319,7 @@ public final class Net {
             int status = conn.getResponseCode();
             InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
             String text = is == null ? "" : read(is, null);
-            if (status >= 400) throw new IOException("HTTP " + status + " " + trimTo(text, 120));
+            if (status >= 400) throw new IOException(friendly(status, text));
             if (text.trim().startsWith("<")) throw new IOException("上传接口返回了网页");
             JSONObject r = new JSONObject(text);
             if (r.optInt("code", -1) != 0) {
@@ -234,6 +339,8 @@ public final class Net {
 
     /** 普通 POST，参数拼在 query 上（点赞/投币等接口）。 */
     public static JSONObject postQuery(String url) throws IOException {
+        url = https(url);
+        ensureDeviceQuiet(url);
         Map<String, String> h = baseHeaders(WEB);
         h.put("Content-Type", "application/x-www-form-urlencoded");
         return exec(url, "", "POST", h);
@@ -246,12 +353,14 @@ public final class Net {
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setConnectTimeout(9000);
             conn.setReadTimeout(20000);
-            if (h != null) for (Map.Entry<String, String> e : h.entrySet()) conn.setRequestProperty(e.getKey(), e.getValue());
+            Map<String, String> hh = h == null ? baseHeaders(WEB) : h;
+            for (Map.Entry<String, String> e : hh.entrySet()) conn.setRequestProperty(e.getKey(), hdr(e.getValue()));
             conn.setInstanceFollowRedirects(true);
             conn.setRequestProperty("Accept-Encoding", "identity");
             int status = conn.getResponseCode();
             if (status >= 400) throw new IOException("HTTP " + status + " @" + conn.getHeaderField("Server"));
             InputStream is = conn.getInputStream();
+            long expect = conn.getContentLength();
             java.io.FileOutputStream os = new java.io.FileOutputStream(out);
             byte[] buf = new byte[16384];
             int n;
@@ -264,6 +373,13 @@ public final class Net {
             os.close();
             is.close();
             if (total < 1024) throw new IOException("下载内容为空");
+            if (expect > 0 && total != expect) {
+                throw new IOException("下载被截断（" + total + "/" + expect + "）");
+            }
+        } catch (IOException e) {
+            // 截图/缓存都靠文件是否存在判断，残包会让播放器直接报解析错误
+            if (!out.delete() && out.exists()) out.deleteOnExit();
+            throw e;
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -279,7 +395,7 @@ public final class Net {
             conn.setRequestMethod(method);
             conn.setInstanceFollowRedirects(true);
             for (Map.Entry<String, String> e : hs.entrySet()) {
-                conn.setRequestProperty(e.getKey(), e.getValue());
+                conn.setRequestProperty(e.getKey(), hdr(e.getValue()));
             }
             conn.setRequestProperty("Accept-Encoding", "gzip");
             if (body != null && "POST".equals(method)) {
@@ -298,8 +414,10 @@ public final class Net {
             try {
                 obj = new JSONObject(text);
             } catch (Exception e) {
-                throw new IOException("接口返回异常（HTTP " + status + "）");
+                // 412 之类会直接返回整页 HTML，别把它当 JSON 硬解
+                throw new IOException(friendly(status, text));
             }
+            if (status >= 400) throw new IOException(friendly(status, text));
             try {
                 obj.put("_http", status);
             } catch (Throwable ignored) {
@@ -313,6 +431,8 @@ public final class Net {
 
     /** 取原始字节（弹幕 XML 是 deflate 压缩的）。 */
     public static byte[] bytes(String url, Map<String, String> extra) throws IOException {
+        url = https(url);
+        ensureDeviceQuiet(url);
         Map<String, String> h = baseHeaders(WEB);
         if (extra != null) h.putAll(extra);
         h.put("Accept-Encoding", "identity");
@@ -321,9 +441,10 @@ public final class Net {
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setConnectTimeout(9000);
             conn.setReadTimeout(15000);
-            for (Map.Entry<String, String> e : h.entrySet()) conn.setRequestProperty(e.getKey(), e.getValue());
+            for (Map.Entry<String, String> e : h.entrySet()) conn.setRequestProperty(e.getKey(), hdr(e.getValue()));
             int status = conn.getResponseCode();
-            InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
+            if (status >= 400) throw new IOException(friendly(status, ""));
+            InputStream is = conn.getInputStream();
             if (is == null) throw new IOException("HTTP " + status);
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
@@ -379,14 +500,27 @@ public final class Net {
 
     private static String read(InputStream is, String encoding) throws IOException {
         if (is == null) return "";
-        InputStream in = is;
-        if (encoding != null && encoding.toLowerCase().contains("gzip")) in = new GZIPInputStream(is);
+        java.io.BufferedInputStream bufIn = new java.io.BufferedInputStream(is, 8192);
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         byte[] buf = new byte[4096];
         int n;
-        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-        in.close();
-        return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        while ((n = bufIn.read(buf)) > 0) bos.write(buf, 0, n);
+        bufIn.close();
+        byte[] raw = bos.toByteArray();
+        boolean magic = raw.length > 1 && (raw[0] & 0xff) == 0x1f && (raw[1] & 0xff) == 0x8b;
+        boolean head = encoding != null && encoding.toLowerCase(java.util.Locale.ROOT).contains("gzip");
+        if (magic || head) {
+            try {
+                InputStream in = new GZIPInputStream(new java.io.ByteArrayInputStream(raw));
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                in.close();
+                return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            } catch (IOException broken) {
+                // 头写 gzip 但实际没压（部分代理会这样），按原样解
+            }
+        }
+        return new String(raw, StandardCharsets.UTF_8);
     }
 
     /* ---------------- WBI 签名 ---------------- */
@@ -426,8 +560,18 @@ public final class Net {
     }
 
     /** 给 URL 补 wts / w_rid；失败时原样返回（legacy 接口仍可用）。 */
+    /** 「强制 HTTPS」开关：把裸 http 的接口/媒体地址升级成 https。 */
+    public static String https(String url) {
+        if (url == null) return url;
+        if (url.startsWith("http://") && Prefs.getBool("https_only", true)) {
+            return "https://" + url.substring(7);
+        }
+        return url;
+    }
+
     public static String sign(String url) {
         try {
+            if (!url.contains("?")) return url;
             String mixin = mixinKey();
             if (mixin.length() != 32) return url;
             String query = url.substring(url.indexOf('?') + 1);
@@ -446,7 +590,10 @@ public final class Net {
             }
             sb.append("&wts=").append(wts);
             String rid = md5(sb + mixin);
-            return url.replace(query, "") + query + "&wts=" + wts + "&w_rid=" + rid;
+            int q = url.indexOf('?');
+            String head = q < 0 ? url : url.substring(0, q + 1);
+            String tail = url.contains("#") ? url.substring(url.indexOf('#')) : "";
+            return head + query + "&wts=" + wts + "&w_rid=" + rid + tail;
         } catch (Throwable t) {
             return url;
         }
@@ -457,7 +604,7 @@ public final class Net {
             MessageDigest md = MessageDigest.getInstance("MD5");
             byte[] d = md.digest(s.getBytes(StandardCharsets.UTF_8));
             StringBuilder sb = new StringBuilder();
-            for (byte b : d) sb.append(String.format("%02x", b));
+            for (byte b : d) sb.append(String.format(java.util.Locale.US, "%02x", b));
             return sb.toString();
         } catch (Throwable t) {
             return "";

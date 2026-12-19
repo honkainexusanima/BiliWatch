@@ -19,11 +19,11 @@ public final class CacheClean {
     private static final long MB = 1024L * 1024L;
     private static final int[] MODES = {OFF, ON_START, OVER_300, OVER_500, OVER_1G};
     private static final String[] LABELS = {
-            "关闭（只在缓存页手动清）",
-            "启动时清 3 天前的缓存",
-            "超过 300MB 自动清最旧的",
-            "超过 500MB 自动清最旧的",
-            "超过 1GB 自动清最旧的"};
+            "仅手动清",
+            "启动清 3 天前缓存",
+            "超 300MB 清最旧",
+            "超 500MB 清最旧",
+            "超 1GB 清最旧"};
 
     private CacheClean() {
     }
@@ -91,8 +91,36 @@ public final class CacheClean {
         return Prefs.getBool("play_cache", true);
     }
 
-    public static void setPlayCache(boolean on) {
-        Prefs.setBool("play_cache", on);
+    /** 退出播放器即删缓存（可选，默认关）。 */
+    public static boolean dropOnExit() {
+        return Prefs.getBool("cache_del_exit", false);
+    }
+
+    /** 删掉某个取流链接对应的播放缓存与 .part，返回删掉的个数。 */
+    public static int dropPlayCache(Context c, String url) {
+        java.io.File f = playCacheFile(c, url);
+        if (f == null) return 0;
+        int n = 0;
+        if (f.exists() && f.delete()) n++;
+        java.io.File part = new java.io.File(f.getAbsolutePath() + ".part");
+        if (part.exists() && part.delete()) n++;
+        return n;
+    }
+
+    /** 删掉同一视频（aid）所有清晰度的播放缓存，退出时用它兜底。 */
+    public static int dropPlayCache(Context c, long aid) {
+        if (c == null || aid <= 0) return 0;
+        int n = 0;
+        java.io.File[] fs = c.getCacheDir().listFiles();
+        if (fs == null) return 0;
+        String prefix = "v_" + aid + "-";
+        for (java.io.File f : fs) {
+            String name = f.getName();
+            if (!name.startsWith(prefix)) continue;
+            if (!name.endsWith(".mp4") && !name.endsWith(".mp4.part")) continue;
+            if (f.delete()) n++;
+        }
+        return n;
     }
 
     /** 其余缓存文件（接口/封面小图等）。 */
@@ -101,7 +129,7 @@ public final class CacheClean {
     }
 
     public static long downloads(Context c) {
-        return sum(dlDir(c), f -> f.getName().endsWith(".mp4") && f.length() > 1024);
+        return sum(dlDir(c), f -> !f.getName().endsWith(".part"));
     }
 
     public static long parts(Context c) {

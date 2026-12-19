@@ -7,7 +7,35 @@ import android.content.SharedPreferences;
 public final class Prefs {
     private static SharedPreferences sp;
 
+    /** 线程级会话覆盖：多账号批量操作时让本条线程用某个账号的 cookie，读写互不影响。 */
+    private static final ThreadLocal<java.util.Map<String, String>> SES = new ThreadLocal<>();
+
     private Prefs() {}
+
+    public static void begin(java.util.Map<String, String> m) {
+        SES.set(m);
+    }
+
+    public static void end() {
+        SES.remove();
+    }
+
+    /** 当前网络的默认清晰度：Wi-Fi / 移动网络可分别设（0 = 跟随统一默认）。 */
+    public static int qn(Context c) {
+        int base = getInt("quality", 32);
+        int v = 0;
+        try {
+            android.net.ConnectivityManager cm =
+                    (android.net.ConnectivityManager) c.getSystemService(Context.CONNECTIVITY_SERVICE);
+            android.net.NetworkInfo ni = cm == null ? null : cm.getActiveNetworkInfo();
+            if (ni != null && ni.isConnected()) {
+                v = ni.getType() == android.net.ConnectivityManager.TYPE_WIFI
+                        ? getInt("quality_wifi", 0) : getInt("quality_mobile", 0);
+            }
+        } catch (Throwable ignored) {
+        }
+        return v > 0 ? v : base;
+    }
 
     public static void init(Context c) {
         sp = c.getSharedPreferences("bili_watch", Context.MODE_PRIVATE);
@@ -15,6 +43,11 @@ public final class Prefs {
 
     public static String get(String key, String def) {
         try {
+            java.util.Map<String, String> m = SES.get();
+            if (m != null && m.containsKey(key)) {
+                String v = m.get(key);
+                return v == null ? "" : v;
+            }
             return sp.getString(key, def);
         } catch (Throwable t) {
             return def;
@@ -41,6 +74,14 @@ public final class Prefs {
     }
 
     public static long getLong(String key, long def) {
+        java.util.Map<String, String> m = SES.get();
+        if (m != null && m.containsKey(key)) {
+            try {
+                return Long.parseLong(String.valueOf(m.get(key)).trim());
+            } catch (Throwable t) {
+                return def;
+            }
+        }
         try {
             return sp.getLong(key, def);
         } catch (Throwable t) {
@@ -67,6 +108,35 @@ public final class Prefs {
         try {
             sp.edit().remove(key).apply();
         } catch (Throwable ignored) {
+        }
+    }
+
+    /** 播放进度记忆：按最近使用时间只留 keep 条，多余的连同时间戳一起删。 */
+    public static void prunePositions(int keep) {
+        try {
+            java.util.Map<String, ?> all = sp.getAll();
+            java.util.List<String> keys = new java.util.ArrayList<>();
+            for (String k : all.keySet()) {
+                if (k.startsWith("pos_") && !k.startsWith("pos_t_")) keys.add(k);
+            }
+            if (keys.size() <= keep) return;
+            java.util.Collections.sort(keys, (a, b) -> Long.compare(stampOf(all, b), stampOf(all, a)));
+            SharedPreferences.Editor ed = sp.edit();
+            for (int i = keep; i < keys.size(); i++) {
+                ed.remove(keys.get(i));
+                ed.remove("pos_t_" + keys.get(i));
+            }
+            ed.apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static long stampOf(java.util.Map<String, ?> all, String key) {
+        Object v = all.get("pos_t_" + key);
+        try {
+            return v == null ? 0 : Long.parseLong(String.valueOf(v));
+        } catch (Throwable t) {
+            return 0;
         }
     }
 

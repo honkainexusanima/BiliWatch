@@ -11,6 +11,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.io.IOException;
 import java.util.List;
 
 /** 动态详情：正文、图片、点赞、评论。 */
@@ -20,6 +21,7 @@ public class DynamicDetailActivity extends Activity {
     private TextView likeBtn;
     private LinearLayout comments;
     private int next = 0;
+    private LinearLayout lotteryBox;
     private boolean end = false, loading = false;
 
     public static Intent intent(Activity c, long dynId) {
@@ -42,7 +44,7 @@ public class DynamicDetailActivity extends Activity {
         LinearLayout page = Ui.col(this);
         page.setPadding(Ui.dp(this, 8), Ui.statusH(this), Ui.dp(this, 8), 0);
         page.addView(Ui.topBar(this, "动态详情", v -> finish(), null));
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = Ui.scrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout body = Ui.col(this);
         body.setId(android.R.id.content);
@@ -64,7 +66,7 @@ public class DynamicDetailActivity extends Activity {
             try {
                 d = BiliApi.dynamicDetail(id);
             } catch (Throwable t) {
-                err = t.getMessage() == null ? "加载失败" : t.getMessage();
+                err = Ui.msg(t, "加载失败");
             }
             final Models.Dynamic got = d;
             final String e = err;
@@ -76,6 +78,7 @@ public class DynamicDetailActivity extends Activity {
                 dyn = got;
                 render();
                 loadComments();
+                loadLottery();
             });
         });
     }
@@ -93,7 +96,7 @@ public class DynamicDetailActivity extends Activity {
         col.addView(Ui.bold(this, dyn.name, 10.5f, Ui.TEXT));
         col.addView(Ui.text(this, Ui.date(dyn.ctime), 8, Ui.SUB));
         head.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        head.setOnClickListener(v -> startActivity(FeedActivity.intent(this, "up", dyn.name, dyn.mid, "")));
+        head.setOnClickListener(v -> startActivity(SpaceActivity.intent(this, dyn.mid, dyn.name)));
         body.addView(head, Cards.fullWidth(this, 4));
 
         TextView text = Ui.text(this, dyn.text, 10, Ui.TEXT);
@@ -116,14 +119,129 @@ public class DynamicDetailActivity extends Activity {
         likeBtn.setOnClickListener(v -> toggleLike());
         acts.addView(likeBtn, Ui.lp(0, Ui.dp(this, 26), 1));
         TextView fwd = Ui.pill(this, "转发 " + dyn.forwards, false);
+        fwd.setOnClickListener(v -> doRepost());
         LinearLayout.LayoutParams lp = Ui.lp(0, Ui.dp(this, 26), 1);
         lp.leftMargin = Ui.dp(this, 5);
         acts.addView(fwd, lp);
         body.addView(acts);
 
+        lotteryBox = Ui.col(this);
+        body.addView(lotteryBox);
+
         body.addView(Cards.section(this, "评论 " + dyn.comments));
         comments = Ui.col(this);
         body.addView(comments);
+    }
+
+    /** 若该动态带互动抽奖，显示奖品、参与人数与参与按钮。 */
+    private void loadLottery() {
+        Ui.bg(() -> {
+            org.json.JSONObject info = null;
+            try {
+                info = BiliApi.lotteryInfo(id);
+            } catch (Throwable ignored) {
+            }
+            final org.json.JSONObject got = info;
+            Ui.ui(() -> {
+                if (got == null || lotteryBox == null) return;
+                lotteryBox.removeAllViews();
+                lotteryBox.addView(lotteryCard(got), Cards.fullWidth(this, 6));
+            });
+        });
+    }
+
+    private View lotteryCard(final org.json.JSONObject info) {
+        LinearLayout card = Ui.col(this);
+        card.setBackground(Ui.glass(this, 14));
+        card.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
+
+        LinearLayout titleRow = Ui.row(this);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        titleRow.addView(Ui.bold(this, "互动抽奖", 10.5f, Ui.ACCENT),
+                Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        titleRow.addView(Ui.text(this, "已开奖".equals("") ? "" : (info.optInt("status", 0) == 2 ? "已开奖" : "进行中"), 8, Ui.SUB));
+        card.addView(titleRow);
+
+        String prize = info.optString("first_prize_cmt", "");
+        if (!prize.isEmpty()) {
+            TextView p = Ui.text(this, "奖品：" + prize, 9, Ui.TEXT);
+            p.setPadding(0, Ui.dp(this, 3), 0, 0);
+            card.addView(p);
+        }
+        String line = "参与 " + info.optLong("participants", 0) + " 人 · 开奖 "
+                + Ui.date(info.optLong("lottery_time", 0));
+        TextView sub = Ui.text(this, line, 8, Ui.SUB);
+        sub.setPadding(0, Ui.dp(this, 2), 0, 0);
+        card.addView(sub);
+
+        boolean joined = info.optBoolean("participated", false);
+        boolean ended = info.optInt("status", 0) == 2;
+        TextView btn = Ui.pill(this, ended ? "已开奖" : (joined ? "已参与" : "参与抽奖（转发）"), !ended && !joined);
+        if (!ended && !joined) btn.setOnClickListener(v -> doJoin());
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 26));
+        blp.topMargin = Ui.dp(this, 6);
+        card.addView(btn, blp);
+
+        org.json.JSONObject result = info.optJSONObject("lottery_result");
+        org.json.JSONArray win = result == null ? null : result.optJSONArray("first_prize_result");
+        if (win != null && win.length() > 0) {
+            StringBuilder sb = new StringBuilder("中奖：");
+            for (int i = 0; i < win.length() && i < 3; i++) {
+                org.json.JSONObject o = win.optJSONObject(i);
+                if (o == null) continue;
+                if (sb.length() > 3) sb.append("、");
+                sb.append(o.optString("name", ""));
+            }
+            TextView w = Ui.text(this, sb.toString(), 8, Ui.SUB);
+            w.setPadding(0, Ui.dp(this, 4), 0, 0);
+            card.addView(w);
+        }
+        return card;
+    }
+
+    private void doJoin() {
+        Ui.bg(() -> {
+            String err = null;
+            try {
+                if (!Net.logged()) throw new IOException("请先登录");
+                BiliApi.joinLottery(id);
+            } catch (Throwable t) {
+                err = Ui.msg(t, "参与失败");
+            }
+            final String e = err;
+            Ui.ui(() -> {
+                Ui.toast(this, e == null ? "已转发，开奖后来看" : ("参与失败：" + e));
+                if (e == null) loadLottery();
+            });
+        });
+    }
+
+    private void doRepost() {
+        android.widget.EditText et = (android.widget.EditText) Sheet.field(this, "转发语（可留空）");
+        LinearLayout wrap = Ui.col(this);
+        wrap.addView(et, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 44)));
+        Sheet.confirmView(this, "转发这条动态", wrap, "转发", () -> {
+            String txt = et.getText().toString().trim();
+            Ui.bg(() -> {
+                String err = null;
+                try {
+                    if (!Net.logged()) throw new IOException("请先登录");
+                    BiliApi.repostDynamic(id, txt);
+                } catch (Throwable t) {
+                    err = Ui.msg(t, "转发失败");
+                }
+                final String e = err;
+                Ui.ui(() -> {
+                    if (e != null) {
+                        Ui.toast(this, "转发失败：" + e);
+                        return;
+                    }
+                    Ui.toast(this, "已转发");
+                    render();
+                });
+            });
+        });
     }
 
     private void toggleLike() {
@@ -171,8 +289,9 @@ public class DynamicDetailActivity extends Activity {
                 end = page.end;
                 for (Models.Comment c : page.list) {
                     View v = Cards.comment(this, c);
-                    v.setOnLongClickListener(x -> {
-                        startActivity(ReplyInfoActivity.intent(this, c.oid, c.rpid, c.name));
+                    Ui.longPress(v, x -> {
+                        startActivity(ReplyInfoActivity.intent(this, c.oid, 11, c.rpid,
+                                c.name, c.message));
                         return true;
                     });
                     comments.addView(v, Cards.fullWidth(this, 4));

@@ -10,8 +10,16 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** 菜单：四类，圆形图标磁贴三列排布（240x320 小屏减少滚动）。 */
+import java.util.List;
+
+/**
+ * 菜单：全部入口统一排进一张卡片的 3 列网格，顺序可在 设置 → 菜单排序 里拖动调整，
+ * 长按任意磁贴也能直接进排序页。
+ */
 public class MenuActivity extends Activity {
+    private static final int COLUMNS = 3;
+
+    private View messageDot;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -23,10 +31,10 @@ public class MenuActivity extends Activity {
     private View build() {
         FrameLayout root = Ui.pageRoot(this);
         LinearLayout page = Ui.col(this);
-        page.setPadding(Ui.dp(this, 7), Ui.statusH(this), Ui.dp(this, 7), 0);
+        page.setPadding(Ui.dp(this, 8), Ui.statusH(this), Ui.dp(this, 8), 0);
         page.addView(Ui.topBar(this, "菜单", v -> finish(), null));
 
-        ScrollView scroll = new ScrollView(this);
+        ScrollView scroll = Ui.scrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout list = Ui.col(this);
@@ -39,51 +47,33 @@ public class MenuActivity extends Activity {
 
         list.addView(accountRow(), Cards.fullWidth(this, 2));
 
-        list.addView(Cards.section(this, "发现"));
-        grid(list,
-                tile("热", "热门", () -> startActivity(FeedActivity.intent(this, "popular", "热门", 0, ""))),
-                tile("搜", "搜索", () -> startActivity(new Intent(this, SearchActivity.class))),
-                tile("播", "直播", () -> startActivity(FeedActivity.intent(this, "live", "推荐直播", 0, ""))));
+        LinearLayout card = Ui.col(this);
+        card.setBackground(Ui.glass(this, 14));
+        card.setPadding(Ui.dp(this, 5), Ui.dp(this, 4), Ui.dp(this, 5), Ui.dp(this, 6));
 
-        list.addView(Cards.section(this, "内容"));
-        grid(list,
-                tile("动", "动态", () -> startActivity(new Intent(this, DynamicsActivity.class))),
-                tile("组", "关注分组", () -> startActivity(FeedActivity.intent(this, "followtags", "关注分组", 0, ""))),
-                tile("番", "时间表", () -> startActivity(new Intent(this, TimelineActivity.class))));
-        grid(list,
-                tile("必", "入站必刷", () -> startActivity(FeedActivity.intent(this, "precious", "入站必刷", 0, ""))),
-                tile("短", "短视频", () -> startActivity(FeedActivity.intent(this, "shortvideo", "短视频", 0, ""))),
-                tile("聊", "消息", () -> startActivity(new Intent(this, MessagesActivity.class))));
+        List<String> keys = Menu.visible();
+        LinearLayout row = null;
+        for (int i = 0; i < keys.size(); i++) {
+            if (i % COLUMNS == 0) {
+                row = Ui.row(this);
+                row.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 2));
+                card.addView(row, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT));
+            }
+            row.addView(cell(keys.get(i)), cellLp(i % COLUMNS > 0));
+        }
+        int rest = keys.size() % COLUMNS;
+        if (rest > 0 && row != null) {
+            for (int i = rest; i < COLUMNS; i++) row.addView(new View(this), cellLp(true));
+        }
+        list.addView(card, Cards.fullWidth(this, 5));
 
-        list.addView(Cards.section(this, "我的"));
-        grid(list,
-                tile("关", "我的关注", () -> startActivity(FeedActivity.intent(this, "follow", "我的关注", mid(), ""))),
-                tile("粉", "粉丝", () -> startActivity(FeedActivity.intent(this, "fans", "我的粉丝", mid(), ""))),
-                tile("史", "历史", () -> startActivity(FeedActivity.intent(this, "history", "观看历史", 0, ""))));
-        grid(list,
-                tile("迟", "稍后再看", () -> startActivity(FeedActivity.intent(this, "watchlater", "稍后再看", 0, ""))),
-                tile("藏", "收藏夹", () -> startActivity(FeedActivity.intent(this, "favfolders", "收藏夹", mid(), ""))),
-                tile("追", "追番追剧", () -> startActivity(FeedActivity.intent(this, "bangumi", "追番", mid(), "1"))));
-        grid(list,
-                tile("勋", "勋章墙", () -> startActivity(new Intent(this, MedalWallActivity.class))),
-                tile("账", "账号", () -> startActivity(new Intent(this, AccountsActivity.class))),
-                tile("验", "每日经验", () -> startActivity(ExpTaskActivity.intent(this))));
-
-        list.addView(Cards.section(this, "工具"));
-        grid(list,
-                tile("创", "我的空间", () -> startActivity(SpaceActivity.intent(this, mid(), "我"))),
-                tile("存", "缓存清理", () -> startActivity(new Intent(this, CacheActivity.class))),
-                tile("算", "计算器", () -> startActivity(new Intent(this, CalculatorActivity.class))));
-        grid(list,
-                tile("币", "投币记录", () -> startActivity(new Intent(this, CoinLogActivity.class))),
-                tile("列", "播放队列", () -> startActivity(new Intent(this, QueueActivity.class))),
-                tile("签", "个性签名", () -> startActivity(new Intent(this, EditSignActivity.class))));
-        grid(list,
-                tile("链", "打开链接", () -> startActivity(LinkActivity.intent(this))),
-                tile("设", "设置", () -> startActivity(new Intent(this, SettingsActivity.class))),
-                tile("教", "使用说明", () -> startActivity(new Intent(this, TutorialActivity.class))));
-        grid(list,
-                tile("详", "关于", () -> startActivity(AboutActivity.intent(this))), null, null);
+        if (Menu.hiddenCount() > 0) {
+            list.addView(Ui.actionRow(this, "list", "已折叠 " + Menu.hiddenCount() + " 项",
+                    "点进去可直接打开这些功能",
+                    v -> startActivity(HiddenMenuActivity.intent(this))),
+                    Cards.fullWidth(this, 4));
+        }
 
         TextView foot = Ui.text(this, "BiliWatch · 非官方客户端", 8, Ui.SUB);
         foot.setGravity(Gravity.CENTER);
@@ -92,22 +82,77 @@ public class MenuActivity extends Activity {
         return root;
     }
 
-    private void grid(LinearLayout parent, View a, View b, View c) {
-        LinearLayout row = Ui.row(this);
-        row.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 2));
-        View[] vs = {a, b, c};
-        for (int i = 0; i < 3; i++) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-            if (i > 0) lp.leftMargin = Ui.dp(this, 2);
-            if (vs[i] != null) row.addView(vs[i], lp);
-            else row.addView(new View(this), lp);
-        }
-        parent.addView(row);
+    /** 三列等宽：不设左右 padding，靠 leftMargin 4dp 做列间距。 */
+    private LinearLayout.LayoutParams cellLp(boolean gap) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        if (gap) lp.leftMargin = Ui.dp(this, 4);
+        return lp;
     }
 
-    private View tile(String glyph, String label, Runnable action) {
-        return Ui.tile(this, glyph, label, v -> action.run());
+    private View cell(String key) {
+        View body;
+        if ("message".equals(key)) {
+            body = messageTile();
+        } else {
+            body = Ui.tile(this, Menu.glyph(key), Menu.label(key),
+                    v -> Menu.open(this, key));
+        }
+        body.setOnLongClickListener(v -> {
+            startActivity(new Intent(this, MenuOrderActivity.class));
+            return true;
+        });
+        return body;
+    }
+
+    /** 消息磁贴：右上角红点表示有未读，顺序变了也跟着走。 */
+    private View messageTile() {
+        View body = Ui.tile(this, Menu.glyph("message"), Menu.label("message"),
+                v -> Menu.open(this, "message"));
+        FrameLayout wrap = new FrameLayout(this);
+        // 外框占满整格，磁贴必须居中放；否则用 wrap_content 的磁贴会贴左边，看起来比同列其他项左偏
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        blp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        wrap.addView(body, blp);
+        messageDot = new View(this);
+        messageDot.setBackground(Ui.round(0xFFFF4A5B, 4, this));
+        FrameLayout.LayoutParams dp = new FrameLayout.LayoutParams(Ui.dp(this, 7), Ui.dp(this, 7));
+        // 红点跟着居中的磁贴走：从格中线往右挪半个图标宽，落在磁贴右上角
+        dp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        dp.topMargin = Ui.dp(this, 3);
+        messageDot.setTranslationX(Ui.dp(this, 16));
+        wrap.addView(messageDot, dp);
+        refreshUnread();
+        return wrap;
+    }
+
+    private void refreshUnread() {
+        int n = Prefs.getInt("unread_all", 0);
+        if (messageDot != null) messageDot.setVisibility(n > 0 ? View.VISIBLE : View.GONE);
+        if (!Net.logged()) return;
+        Ui.bg(() -> {
+            try {
+                int[] u = BiliApi.msgUnread();
+                final int total = u[0] + u[1] + u[2] + u[3] + u[4];
+                Prefs.setInt("unread_all", total);
+                Ui.ui(() -> {
+                    if (messageDot != null) messageDot.setVisibility(total > 0 ? View.VISIBLE : View.GONE);
+                });
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    /** 顶部账号行：未登录去登录，已登录进个人主页。 */
+    private View accountRow() {
+        String name = Prefs.get("active_name", "");
+        return Ui.actionRow(this, "我", name.isEmpty() ? "未登录" : name,
+                name.isEmpty() ? "扫码或粘贴登录信息" : "UID " + mid() + " · 进个人主页",
+                v -> {
+                    if (name.isEmpty()) startActivity(new Intent(this, LoginActivity.class));
+                    else openTab(3);
+                });
     }
 
     private void openTab(int tab) {
@@ -124,15 +169,5 @@ public class MenuActivity extends Activity {
         } catch (Throwable t) {
             return 0;
         }
-    }
-
-    private View accountRow() {
-        String name = Prefs.get("active_name", "");
-        return Ui.actionRow(this, "我", name.isEmpty() ? "未登录" : name,
-                name.isEmpty() ? "点这里扫码或粘贴登录信息" : "UID " + mid() + " · 进个人主页",
-                v -> {
-                    if (name.isEmpty()) startActivity(new Intent(this, LoginActivity.class));
-                    else openTab(3);
-                });
     }
 }

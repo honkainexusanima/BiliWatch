@@ -64,8 +64,11 @@ public class BangumiDetailActivity extends Activity {
         head.addView(col, Ui.lp(0, Ui.dp(this, 96), 1));
         page.addView(head, Cards.fullWidth(this, 4));
 
-        page.addView(Cards.section(this, "剧集"));
-        ScrollView scroll = new ScrollView(this);
+        seasonRow = Ui.row(this);
+        seasonRow.setVisibility(View.GONE);
+        page.addView(seasonRow, Cards.fullWidth(this, 3));
+        page.addView(Cards.section(this, "点任意一话播放"));
+        ScrollView scroll = Ui.scrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         eps = Ui.col(this);
         eps.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
@@ -80,6 +83,7 @@ public class BangumiDetailActivity extends Activity {
 
     private ImageView cover;
     private TextView info;
+    private LinearLayout seasonRow;
 
     private void load() {
         Ui.bg(() -> {
@@ -91,7 +95,7 @@ public class BangumiDetailActivity extends Activity {
                 show = BiliApi.bangumiDetail(season);
                 list = BiliApi.bangumiEpisodes(season);
             } catch (Throwable t) {
-                err = t.getMessage() == null ? "加载失败" : t.getMessage();
+                err = Ui.msg(t, "加载失败");
             }
             final Models.Item s = show;
             final List<Models.Item> es = list;
@@ -106,13 +110,16 @@ public class BangumiDetailActivity extends Activity {
                     title = s.title;
                 }
                 info.setText(s.sub);
-                followBtn.setText("追番");
+                loadSeasons();
+                followBtn.setText(Lang.t("追番"));
                 followBtn.setOnClickListener(v -> toggleFollow());
                 if (es == null || es.isEmpty()) {
                     eps.addView(Cards.empty(this, "还没有剧集"));
                     return;
                 }
-                for (Models.Item it : es) {
+                for (int ei = 0; ei < es.size(); ei++) {
+                    final Models.Item it = es.get(ei);
+                    final int epIdx = ei;
                     LinearLayout row = Ui.row(this);
                     row.setBackground(Ui.glass(this, 12));
                     row.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
@@ -122,9 +129,39 @@ public class BangumiDetailActivity extends Activity {
                     row.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
                     TextView go = Ui.chip(this, "播放");
                     row.addView(go);
-                    row.setOnClickListener(x -> openEp(it));
+                    row.setOnClickListener(x -> openEp(it, epIdx));
                     eps.addView(row, Cards.fullWidth(this, 4));
                 }
+            });
+        });
+    }
+
+    /** 同系列其它季 / 剧场版 / OVA，点一下整季切换。 */
+    private void loadSeasons() {
+        Ui.bg(() -> {
+            List<Models.Item> ss = null;
+            try {
+                ss = BiliApi.bangumiSeasons(season);
+            } catch (Throwable ignored) {
+            }
+            final List<Models.Item> data = ss;
+            Ui.ui(() -> {
+                if (seasonRow == null || data == null || data.size() <= 1) return;
+                seasonRow.removeAllViews();
+                for (Models.Item it : data) {
+                    final Models.Item one = it;
+                    TextView chip = Ui.pill(this, Ui.ellipsis(it.title, 10), it.id == season);
+                    chip.setOnClickListener(v -> {
+                        if (one.id == season) return;
+                        startActivity(BangumiDetailActivity.intent(this, one.id, one.title));
+                        finish();
+                    });
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 22));
+                    lp.rightMargin = Ui.dp(this, 4);
+                    seasonRow.addView(chip, lp);
+                }
+                seasonRow.setVisibility(View.VISIBLE);
             });
         });
     }
@@ -142,13 +179,17 @@ public class BangumiDetailActivity extends Activity {
         });
     }
 
-    private void openEp(Models.Item it) {
+    private void openEp(Models.Item it, int epIndex) {
         String[] p = it.key.split("\\|");
         Intent i = new Intent(this, VideoDetailActivity.class);
         i.putExtra("bvid", p.length > 0 ? p[0] : "");
         i.putExtra("cid", p.length > 1 ? parseLong(p[1]) : 0L);
         i.putExtra("title", it.title);
         i.putExtra("cover", it.cover);
+        if (season > 0) {
+            i.putExtra("season", season);
+            i.putExtra("epIndex", epIndex);
+        }
         startActivity(i);
     }
 

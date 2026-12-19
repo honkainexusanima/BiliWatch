@@ -14,13 +14,18 @@ import java.util.List;
 
 /** 排行榜：全站 / 分区切换，直接在本页列出。 */
 public class RankActivity extends Activity {
-    private static final String[] NAMES = {"全站", "动画", "音乐", "游戏", "知识", "生活", "影视", "鬼畜", "科技"};
-    private static final int[] RIDS = {0, 1, 3, 4, 36, 160, 181, 119, 188};
+    /** 只放 ranking/v2 真正回数据的普通分区；番剧/电影/电视剧/纪录片归「番剧影视榜」，不再重复。 */
+    private static final String[] NAMES = {"全站", "动画", "音乐", "游戏", "娱乐", "影视", "知识",
+            "科技", "生活", "美食", "动物圈", "鬼畜", "时尚", "资讯", "运动", "汽车", "舞蹈", "国创"};
+    private static final int[] RIDS = {0, 1, 3, 4, 5, 181, 36, 188, 160, 211, 217, 119, 155,
+            202, 234, 223, 129, 168};
     private int picked = 0;
     private final List<TextView> chipViews = new ArrayList<>();
     private LinearLayout list;
     private ScrollView scroll;
     private boolean loading;
+    /** 分区切换可能发生在请求途中，用序号丢弃过期回包。 */
+    private int seq = 0;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -52,12 +57,12 @@ public class RankActivity extends Activity {
             chipRow.addView(c, lp);
             chipViews.add(c);
         }
-        ScrollView chipScroll = new ScrollView(this);
+        android.widget.HorizontalScrollView chipScroll = new android.widget.HorizontalScrollView(this);
         chipScroll.setHorizontalScrollBarEnabled(false);
         chipScroll.addView(chipRow);
         page.addView(chipScroll, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 28)));
 
-        scroll = new ScrollView(this);
+        scroll = Ui.scrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
         list = Ui.col(this);
         list.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
@@ -69,9 +74,9 @@ public class RankActivity extends Activity {
     }
 
     private void load() {
-        if (loading) return;
         loading = true;
         final int rid = RIDS[picked];
+        final int my = ++seq;
         list.removeAllViews();
         list.addView(Cards.empty(this, "正在加载排行…"));
         Ui.bg(() -> {
@@ -80,11 +85,12 @@ public class RankActivity extends Activity {
             try {
                 got = BiliApi.ranking(rid);
             } catch (Throwable t) {
-                err = t.getMessage() == null ? "加载失败" : t.getMessage();
+                err = Ui.msg(t, "加载失败");
             }
             final List<Models.Video> vs = got;
             final String error = err;
             Ui.ui(() -> {
+                if (my != seq) return;
                 loading = false;
                 list.removeAllViews();
                 if (vs == null || vs.isEmpty()) {
@@ -110,6 +116,10 @@ public class RankActivity extends Activity {
                     col.addView(Ui.text(this, v.owner + " · " + Ui.num(v.view) + " 播放", 8, Ui.SUB));
                     row.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
                     row.setOnClickListener(x -> open(video));
+                    Ui.longPress(row, x -> {
+                        VideoActions.menu(this, video);
+                        return true;
+                    });
                     list.addView(row, Cards.fullWidth(this, 5));
                 }
             });
