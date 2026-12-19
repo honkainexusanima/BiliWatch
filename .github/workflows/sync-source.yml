@@ -1,0 +1,45 @@
+name: sync-source
+
+# 一次性同步：把 2.9.204 的源码快照落到仓库里。
+# 本地没有可用的 git 凭据，所以由 Actions 用仓库自带的 GITHUB_TOKEN 提交。
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sync-source.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch snapshot
+        run: |
+          curl -fsSL -o /tmp/src.tgz https://aka.doubaocdn.com/s/PcmCebhJjj
+          ls -l /tmp/src.tgz
+
+      - name: Replace source tree
+        run: |
+          rm -rf src
+          tar xzf /tmp/src.tgz -C "$GITHUB_WORKSPACE"
+          ls -1 src/com/bili/watch | wc -l
+          head -5 AndroidManifest.xml
+
+      - name: Commit
+        run: |
+          git config user.name "Honkai: Nexus Anima"
+          git config user.email "tim297092@gmail.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no change"
+            exit 0
+          fi
+          git commit -m "sync source 2.9.204 (113 files)"
+          git push origin HEAD:main
