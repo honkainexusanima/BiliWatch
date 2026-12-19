@@ -28,6 +28,21 @@ SDK=/path/to/sdk JDK=/path/to/jdk ./build.sh
 
 产物：`build/BiliWatch.apk`。
 
+## 桌面版（Windows / Debian）
+
+与手机端共用同一套内核（`Net` WBI 签名 / Cookie / 设备指纹、`BiliApi` 全部接口、`Models`），界面用 Swing 重写，不依赖 Android 运行时。
+
+| 平台 | 产物 | 说明 |
+| --- | --- | --- |
+| Windows 10/11 x64 | `BiliWatch-Desktop-2.9.204-Windows-x64.zip` | 内置 Java 17，解压双击 `BiliWatch.bat` |
+| Debian / Ubuntu | `biliwatch_2.9.204_all.deb` | `sudo dpkg -i`，内置裁剪运行时 |
+| 任意桌面 | `BiliWatch-Desktop-2.9.204-portable.zip` | 仅 jar + 脚本，需 Java 11+ |
+
+下载：https://github.com/honkainexusanima/BiliWatch-update/releases/tag/desktop-v2.9.204
+桌面端源码快照也在该 Release（`desktop-src-2.9.204.tgz`）。
+
+自检：`java -jar BiliWatch.jar --selftest`（设备指纹 / 登录态 / 推荐 / 热门 / 排行 / 番剧榜 / 搜索 / 详情 / 取流 / 评论）。
+
 ## 说明
 
 - 非官方客户端，接口均为哔哩哔哩公开 Web API。
