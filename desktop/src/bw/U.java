@@ -113,12 +113,28 @@ final class U {
         else b.setBackground(c);
     }
 
+    /** 封面缓存按字节记账，默认最多 16MB；一张 236×132 的 RGB 图约 93KB。 */
+    private static final long MEM_BUDGET = 16L * 1024 * 1024;
+    private static long memBytes;
+
     private static final Map<String, BufferedImage> MEM = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(Map.Entry<String, BufferedImage> e) {
-            return size() > 90;
+            long b = bytes(e.getValue());
+            memBytes += b;
+            while (memBytes > MEM_BUDGET && !isEmpty()) {
+                Map.Entry<String, BufferedImage> old = entrySet().iterator().next();
+                memBytes -= bytes(old.getValue());
+                remove(old.getKey());
+            }
+            return false;
         }
     };
+
+    static long bytes(BufferedImage i) {
+        if (i == null) return 0;
+        return (long) i.getWidth() * i.getHeight() * 4L;
+    }
     private static final AtomicInteger COUNTER = new AtomicInteger();
     private static final ExecutorService POOL = Executors.newFixedThreadPool(4, r -> {
         Thread t = new Thread(r, "cover-" + COUNTER.incrementAndGet());
@@ -300,12 +316,46 @@ final class U {
         return t.toLocalDate() + " " + String.format("%02d:%02d", t.getHour(), t.getMinute());
     }
 
+    /**
+     * 按目标尺寸做子采样解码：不在内存里铺开 1080P / 4K 原图，
+     * 大图（列表封面）峰值能降一个数量级，画质仍然够看。
+     */
+    static BufferedImage readScaled(java.net.HttpURLConnection c, int w, int h) {
+        try (javax.imageio.stream.ImageInputStream in = ImageIO.createImageInputStream(c.getInputStream())) {
+            if (in == null) return null;
+            java.util.Iterator<javax.imageio.ImageReader> it = ImageIO.getImageReaders(in);
+            if (!it.hasNext()) return null;
+            javax.imageio.ImageReader r = it.next();
+            try {
+                r.setInput(in, true, true);
+                int sw = r.getWidth(0), sh = r.getHeight(0);
+                int sub = 1;
+                if (sw > 0 && sh > 0) {
+                    sub = Math.max(1, Math.min(sw / Math.max(1, w), sh / Math.max(1, h)) / 2);
+                }
+                javax.imageio.ImageReadParam p = r.getDefaultReadParam();
+                if (sub > 1) p.setSourceSubsampling(sub, sub, 0, 0);
+                return r.read(0, p);
+            } finally {
+                r.dispose();
+            }
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     static BufferedImage rounded(BufferedImage src, int w, int h, int arc) {
         if (src == null) return null;
-        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        boolean round = arc >= w;               // 头像这种圆形保留透明角
+        BufferedImage out = new BufferedImage(w, h,
+                round ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
         Graphics2D g = out.createGraphics();
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        if (!round) {
+            g.setColor(CARD2);
+            g.fillRect(0, 0, w, h);
+        }
         g.setClip(new java.awt.geom.RoundRectangle2D.Float(0, 0, w, h, arc, arc));
         double scale = Math.max(w / (double) src.getWidth(), h / (double) src.getHeight());
         int dw = (int) Math.ceil(src.getWidth() * scale), dh = (int) Math.ceil(src.getHeight() * scale);
@@ -341,7 +391,7 @@ final class U {
                 c.setReadTimeout(12000);
                 c.setRequestProperty("User-Agent", "Mozilla/5.0 BiliWatch-Desktop");
                 c.setRequestProperty("Referer", "https://www.bilibili.com/");
-                BufferedImage raw = ImageIO.read(c.getInputStream());
+                BufferedImage raw = readScaled(c, w, h);
                 if (raw == null) return;
                 final BufferedImage img = rounded(raw, w, h, arc);
                 synchronized (MEM) {
