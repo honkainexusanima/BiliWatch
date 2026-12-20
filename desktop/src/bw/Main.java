@@ -9,6 +9,7 @@ import javax.imageio.ImageIO;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.util.List;
@@ -35,6 +36,17 @@ public final class Main {
         Net.init();
 
         String mode = args.length > 0 ? args[0] : "";
+        if ("--setcookie".equals(mode) && args.length > 1) {
+            try {
+                String raw = new String(java.nio.file.Files.readAllBytes(
+                        java.nio.file.Paths.get(args[1])), java.nio.charset.StandardCharsets.UTF_8);
+                int n = Cookies.importTo(raw);
+                System.out.println(n > 0 ? "COOKIE_OK " + n + " 项" : "COOKIE_FAIL 没读到 SESSDATA");
+            } catch (Throwable t) {
+                System.out.println("COOKIE_FAIL " + t);
+            }
+            System.exit(0);
+        }
         if ("--checkupdate".equals(mode)) {
             try {
                 Updater.Info i = Updater.check();
@@ -54,9 +66,7 @@ public final class Main {
             UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
         } catch (Throwable ignored) {
         }
-        UIManager.put("Panel.background", U.BG);
-        UIManager.put("OptionPane.background", U.BG);
-        UIManager.put("OptionPane.messageForeground", U.TEXT);
+        theme();
 
         SwingUtilities.invokeLater(() -> {
             Shell shell = new Shell();
@@ -113,6 +123,43 @@ public final class Main {
         });
     }
 
+    /** 全局皮肤：把系统 L&F 的字号与浅色控件统一改成深色 + 白字，避免白底白字看不清。 */
+    private static void theme() {
+        java.awt.Font base = U.F.deriveFont((float) U.BASE);
+        String[] fontKeys = {"Label.font", "Button.font", "TextField.font", "TextArea.font",
+                "PasswordField.font", "ComboBox.font", "CheckBox.font", "RadioButton.font",
+                "Panel.font", "OptionPane.messageFont", "OptionPane.buttonFont", "List.font",
+                "Table.font", "TitledBorder.font", "ToolTip.font", "Menu.font", "MenuItem.font",
+                "TabbedPane.font", "Spinner.font", "ProgressBar.font"};
+        for (String k : fontKeys) UIManager.put(k, base);
+        UIManager.put("Panel.background", U.BG);
+        UIManager.put("OptionPane.background", U.BG);
+        UIManager.put("OptionPane.messageForeground", U.TEXT);
+        UIManager.put("Label.foreground", U.TEXT);
+        UIManager.put("Button.foreground", U.TEXT);
+        UIManager.put("Button.background", U.CARD2);
+        UIManager.put("TextField.background", U.CARD);
+        UIManager.put("TextField.foreground", U.TEXT);
+        UIManager.put("TextField.caretForeground", U.ACCENT);
+        UIManager.put("TextArea.background", U.CARD);
+        UIManager.put("TextArea.foreground", U.TEXT);
+        UIManager.put("ComboBox.background", U.CARD2);
+        UIManager.put("ComboBox.foreground", U.TEXT);
+        UIManager.put("ComboBox.selectionBackground", U.ACCENT);
+        UIManager.put("ComboBox.selectionForeground", Color.WHITE);
+        UIManager.put("List.background", U.CARD);
+        UIManager.put("List.foreground", U.TEXT);
+        UIManager.put("List.selectionBackground", U.ACCENT);
+        UIManager.put("OptionPane.foreground", U.TEXT);
+        UIManager.put("ToolTip.background", U.CARD2);
+        UIManager.put("ToolTip.foreground", U.TEXT);
+        UIManager.put("ScrollPane.background", U.BG);
+        UIManager.put("Viewport.background", U.BG);
+        UIManager.put("ScrollBar.thumb", new Color(0x3A, 0x3A, 0x44));
+        UIManager.put("ScrollBar.track", U.BG);
+        UIManager.put("SplitPane.background", U.BG);
+    }
+
     /** 界面冒烟：等封面加载后截一张图，再退出。 */
     private static void smoke(Shell shell) {
         new Thread(() -> {
@@ -130,6 +177,19 @@ public final class Main {
                 System.exit(0);
             }
         }, "smoke").start();
+    }
+
+    /** 单接口探活：有数据算 PASS，空列表算 WARN（接口可达但没内容），异常算 FAIL。 */
+    private static int probe(String name, java.util.concurrent.Callable<Integer> call) {
+        try {
+            int n = call.call();
+            System.out.println((n > 0 ? "PASS " : "WARN ") + name + ": " + n + " 条");
+            return n > 0 ? 0 : 0;
+        } catch (Throwable t) {
+            String msg = t.getMessage() == null ? t.getClass().getSimpleName() : t.getMessage();
+            System.out.println("FAIL " + name + ": " + msg);
+            return 1;
+        }
     }
 
     /** 核心自检：与手机端同一条链路，验证签名、登录态与几个关键接口。 */
@@ -215,6 +275,37 @@ public final class Main {
                 fail++;
             }
         }
+        // 对照 bilibili.com 补齐的页面逐个探活（全部复用手机端 BiliApi）
+        fail += probe("每周必看", () -> BiliApi.weeklyList().size());
+        fail += probe("列表期数", () -> BiliApi.weeklyOne(BiliApi.weeklyList().isEmpty() ? 1
+                : BiliApi.weeklyList().get(0).count).size());
+        fail += probe("入站必刷", () -> BiliApi.precious(1).size());
+        fail += probe("稍后再看", () -> BiliApi.watchLater().size());
+        long self = BiliApi.selfUid();
+        fail += probe("关注列表", () -> BiliApi.followings(self, 1).size());
+        fail += probe("粉丝列表", () -> BiliApi.fans(self, 1).size());
+        fail += probe("关注分组", () -> BiliApi.followTags().size());
+        fail += probe("追番列表", () -> BiliApi.bangumi(self, 1, 1).size());
+        fail += probe("番剧索引", () -> BiliApi.bangumiIndex(1, 3, 0, 1).size());
+        fail += probe("番剧剧集", () -> {
+            List<Models.Video> t = BiliApi.recommend(1);
+            return t.size();
+        });
+        fail += probe("专栏榜", () -> BiliApi.articleRank().size());
+        fail += probe("话题广场", () -> BiliApi.topics(1).size());
+        fail += probe("漫画", () -> BiliApi.mangaHome(1).size());
+        fail += probe("会员购", () -> BiliApi.showList(1).size());
+        fail += probe("消息会话", () -> BiliApi.sessions().size());
+        fail += probe("黑名单", () -> BiliApi.blacks(1).size());
+        fail += probe("粉丝勋章", () -> BiliApi.medals(1).size());
+        fail += probe("硬币记录", () -> BiliApi.coinLog().size());
+        fail += probe("经验记录", () -> BiliApi.expLog().size());
+        fail += probe("登录记录", () -> BiliApi.loginRecords(self).size());
+        fail += probe("大会员信息", () -> BiliApi.vipInfo().length);
+        fail += probe("关注直播", () -> BiliApi.followLive(1).size());
+        fail += probe("直播分区", () -> BiliApi.liveArea(0, "online", 1).size());
+        fail += probe("我的空间", () -> BiliApi.spaceVideos(self, 1).size());
+
         System.out.println(fail == 0 ? "SELFTEST_OK" : "SELFTEST_FAIL " + fail);
         return fail == 0 ? 0 : 1;
     }

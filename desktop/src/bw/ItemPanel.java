@@ -108,10 +108,17 @@ class ItemPanel extends JPanel {
         JPanel card = U.card();
         card.setLayout(new BorderLayout(12, 0));
         card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 92));
-        card.add(U.cover(it.cover, 104, 62, 8), BorderLayout.WEST);
+        if (it.user) {
+            card.add(U.cover(it.cover, 46, 46, 23), BorderLayout.WEST);
+        } else if (it.cover == null || it.cover.isEmpty()) {
+            card.add(U.avatar(it.title, 46), BorderLayout.WEST);
+        } else {
+            card.add(U.cover(it.cover, 104, 62, 8), BorderLayout.WEST);
+        }
         JPanel col = U.col();
         col.add(U.bold(U.ellipsis(it.title, 50), 14, U.TEXT));
         String sub = it.sub;
+        if (it.user && (sub == null || sub.isEmpty())) sub = "UID " + it.id;
         if (sub == null || sub.isEmpty()) {
             sub = (it.count > 0 ? U.num(it.count) + " 条" : "") + (it.extra > 0 ? "  · 排名 " + it.extra : "");
         }

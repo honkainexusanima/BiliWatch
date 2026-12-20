@@ -40,8 +40,78 @@ final class U {
     static final Color ACCENT = new Color(0xFB, 0x72, 0x99);
     static final Color GOLD = new Color(0xF5, 0xC3, 0x5C);
     static final Color LINE = new Color(0x33, 0x33, 0x3B);
-    static final Font F = pickFont(13);
-    static final Font FB = pickFont(13).deriveFont(Font.BOLD);
+    /** 界面基准字号：设置里可选 13/14/16/18，重启后生效。 */
+    static final int BASE = Math.max(12, Math.min(20, com.bili.watch.Prefs.getInt("ui_font", 14)));
+    static final Font F = pickFont(BASE);
+    static final Font FB = pickFont(BASE).deriveFont(Font.BOLD);
+
+    /** 自绘圆角按钮：不依赖系统 L&F 的按钮皮肤，避免浅色系统主题下白底浅字看不清。 */
+    static class RoundButton extends JButton {
+        private Color fill;
+        private boolean hover;
+
+        RoundButton(String text, Color fill, Color fg) {
+            super(text);
+            this.fill = fill;
+            setForeground(fg);
+            setFont(F.deriveFont((float) BASE));
+            setOpaque(false);
+            setContentAreaFilled(false);
+            setBorderPainted(false);
+            setFocusPainted(false);
+            setBorder(BorderFactory.createEmptyBorder(7, 13, 7, 13));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    hover = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    hover = false;
+                    repaint();
+                }
+            });
+        }
+
+        void setFill(Color c) {
+            this.fill = c;
+            repaint();
+        }
+
+        Color fill() {
+            return fill;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            Color c = fill == null ? CARD2 : fill;
+            if (getModel().isPressed()) c = mix(c, Color.BLACK, 0.20f);
+            else if (hover) c = mix(c, Color.WHITE, 0.12f);
+            g2.setColor(c);
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), 11, 11);
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
+
+    static Color mix(Color a, Color b, float f) {
+        return new Color(
+                Math.round(a.getRed() + (b.getRed() - a.getRed()) * f),
+                Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * f),
+                Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * f),
+                a.getAlpha());
+    }
+
+    /** 统一改按钮底色（兼容普通 JButton 与自绘按钮）。 */
+    static void fill(JButton b, Color c) {
+        if (b instanceof RoundButton) ((RoundButton) b).setFill(c);
+        else b.setBackground(c);
+    }
 
     private static final Map<String, BufferedImage> MEM = new LinkedHashMap<>(64, 0.75f, true) {
         @Override
@@ -187,28 +257,18 @@ final class U {
     }
 
     static JButton button(String text) {
-        JButton b = new JButton(text);
-        b.setFont(F.deriveFont(13f));
-        b.setForeground(TEXT);
-        b.setBackground(CARD2);
-        b.setFocusPainted(false);
-        b.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+        JButton b = new RoundButton(text, CARD2, TEXT);
+        b.setFont(F.deriveFont((float) BASE));
         b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         return b;
     }
 
     static JButton accent(String text) {
-        JButton b = button(text);
-        b.setBackground(ACCENT);
-        b.setForeground(Color.WHITE);
-        return b;
+        return new RoundButton(text, ACCENT, Color.WHITE);
     }
 
     static JButton flat(String text) {
-        JButton b = button(text);
-        b.setBackground(BG);
-        b.setForeground(SUB);
-        return b;
+        return new RoundButton(text, new Color(0x22, 0x22, 0x28), SUB);
     }
 
     static void click(JComponent c, Runnable r) {
@@ -307,6 +367,29 @@ final class U {
         g.fillPolygon(new int[]{cx - 8, cx - 8, cx + 10}, new int[]{cy - 7, cy + 7, cy}, 3);
         g.dispose();
         return new ImageIcon(img);
+    }
+
+    /** 圆形字母头像：没有封面时用标题首字，避免和视频的播放三角占位混淆。 */
+    static JLabel avatar(String text, int size) {
+        BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setColor(CARD2);
+        g.fillOval(0, 0, size, size);
+        String ch = (text == null || text.trim().isEmpty()) ? "?" : text.trim().substring(0, 1);
+        g.setColor(ACCENT);
+        g.setFont(FB.deriveFont((float) Math.round(size * 0.42)));
+        java.awt.FontMetrics fm = g.getFontMetrics();
+        int w = fm.stringWidth(ch);
+        g.drawString(ch, (size - w) / 2, (size + fm.getAscent() - fm.getDescent()) / 2);
+        g.dispose();
+        JLabel l = new JLabel(new ImageIcon(img));
+        l.setAlignmentX(javax.swing.JComponent.LEFT_ALIGNMENT);
+        Dimension d = new Dimension(size, size);
+        l.setPreferredSize(d);
+        l.setMinimumSize(d);
+        l.setMaximumSize(d);
+        return l;
     }
 
     static void now(Runnable r) {

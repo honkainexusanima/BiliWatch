@@ -31,15 +31,17 @@ class Shell extends JFrame {
     private final JPanel content = new JPanel(new BorderLayout());
     private final JLabel status = U.label("就绪", 12, U.SUB);
     private final JLabel userLab = U.label("未登录", 12, U.SUB);
+    private final JLabel titleLab = U.bold("首页推荐", 15, U.TEXT);
     private final JLabel avatar = new JLabel();
     private final JTextField search = new JTextField();
     private final Deque<Runnable> history = new ArrayDeque<>();
     private final List<JButton> navs = new ArrayList<>();
+    private final java.util.Map<JButton, String> navKeys = new java.util.HashMap<>();
     private String nav = "";
     private Models.User me;
 
     Shell() {
-        super("BiliWatch 桌面版 2.9.208");
+        super("BiliWatch 桌面版 2.9.210");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(1040, 700));
         setSize(1280, 820);
@@ -55,32 +57,60 @@ class Shell extends JFrame {
     }
 
     private JPanel sidebar() {
-        JPanel side = new JPanel();
-        side.setBackground(new Color(0x10, 0x10, 0x13));
-        side.setPreferredSize(new Dimension(188, 0));
-        side.setLayout(new BoxLayout(side, BoxLayout.Y_AXIS));
-        side.setBorder(BorderFactory.createEmptyBorder(14, 10, 12, 10));
+        JPanel inner = new JPanel();
+        inner.setBackground(new Color(0x10, 0x10, 0x13));
+        inner.setLayout(new BoxLayout(inner, BoxLayout.Y_AXIS));
+        inner.setBorder(BorderFactory.createEmptyBorder(14, 10, 12, 10));
 
         JLabel logo = U.bold("BiliWatch", 20, U.ACCENT);
         logo.setAlignmentX(LEFT_ALIGNMENT);
-        side.add(logo);
-        JLabel ver = U.label("桌面版 2.9.208", 11, U.SUB);
+        inner.add(logo);
+        JLabel ver = U.label("桌面版 2.9.210", 11, U.SUB);
         ver.setAlignmentX(LEFT_ALIGNMENT);
-        side.add(ver);
-        side.add(Box.createVerticalStrut(14));
+        inner.add(ver);
+        inner.add(Box.createVerticalStrut(10));
 
-        String[][] items = {
-                {"home", "首页推荐"}, {"popular", "热门"}, {"rank", "排行榜"},
-                {"channel", "分区"}, {"pgrank", "番剧影视榜"}, {"dynamic", "动态"},
-                {"history", "观看历史"}, {"fav", "收藏夹"}, {"live", "直播"},
-                {"settings", "设置"}};
-        for (String[] it : items) {
-            JButton b = navButton(it[1]);
-            b.addActionListener(e -> show(it[0]));
-            side.add(b);
-            side.add(Box.createVerticalStrut(3));
-        }
-        side.add(Box.createVerticalGlue());
+        section(inner, "发现");
+        navItem(inner, "home", "首页推荐");
+        navItem(inner, "popular", "热门");
+        navItem(inner, "rank", "排行榜");
+        navItem(inner, "channel", "分区");
+        navItem(inner, "weekly", "每周必看");
+        navItem(inner, "precious", "入站必刷");
+        navItem(inner, "pgrank", "番剧影视榜");
+        navItem(inner, "bangumiidx", "番剧索引");
+        navItem(inner, "articlerank", "专栏榜");
+        navItem(inner, "manga", "漫画");
+        navItem(inner, "show", "会员购");
+        navItem(inner, "topics", "话题广场");
+
+        section(inner, "我的");
+        navItem(inner, "dynamic", "动态");
+        navItem(inner, "history", "观看历史");
+        navItem(inner, "later", "稍后再看");
+        navItem(inner, "fav", "收藏夹");
+        navItem(inner, "bangumi", "追番");
+        navItem(inner, "follow", "关注");
+        navItem(inner, "fans", "粉丝");
+        navItem(inner, "tags", "关注分组");
+        navItem(inner, "space", "我的空间");
+        navItem(inner, "message", "消息");
+        navItem(inner, "black", "黑名单");
+        navItem(inner, "medals", "勋章");
+        navItem(inner, "coin", "硬币记录");
+        navItem(inner, "exp", "经验记录");
+        navItem(inner, "loginlog", "登录记录");
+        navItem(inner, "vip", "大会员");
+
+        section(inner, "直播");
+        navItem(inner, "live", "直播推荐");
+        navItem(inner, "livefollow", "关注直播");
+        navItem(inner, "livearea", "直播分区");
+
+        section(inner, "系统");
+        navItem(inner, "settings", "设置");
+
+        inner.add(Box.createVerticalStrut(14));
 
         JPanel who = U.col();
         who.setAlignmentX(LEFT_ALIGNMENT);
@@ -95,31 +125,56 @@ class Shell extends JFrame {
         who.add(Box.createVerticalStrut(6));
         JButton login = U.button("登录 / 切换");
         login.setAlignmentX(LEFT_ALIGNMENT);
+        login.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
         login.addActionListener(e -> new LoginDialog(this).setVisible(true));
         who.add(login);
         who.add(Box.createVerticalStrut(4));
         JButton out = U.flat("退出登录");
         out.setAlignmentX(LEFT_ALIGNMENT);
+        out.setMaximumSize(new Dimension(Integer.MAX_VALUE, 36));
         out.addActionListener(e -> {
             BiliApi.logout();
             refreshUser();
             setStatus("已退出登录");
         });
         who.add(out);
-        side.add(who);
+        inner.add(who);
+
+        JScrollPane sp = new JScrollPane(inner);
+        sp.setBorder(null);
+        sp.setPreferredSize(new Dimension(196, 0));
+        sp.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        sp.getViewport().setBackground(new Color(0x10, 0x10, 0x13));
+        sp.getVerticalScrollBar().setUnitIncrement(28);
+
+        JPanel side = new JPanel(new BorderLayout());
+        side.setBackground(new Color(0x10, 0x10, 0x13));
+        side.add(sp, BorderLayout.CENTER);
         return side;
     }
 
+    private void section(JPanel side, String text) {
+        JLabel l = U.label(text, 11, new Color(0x7A, 0x7A, 0x86));
+        l.setAlignmentX(LEFT_ALIGNMENT);
+        l.setBorder(BorderFactory.createEmptyBorder(10, 6, 4, 0));
+        side.add(l);
+    }
+
+    private void navItem(JPanel side, String key, String text) {
+        JButton b = navButton(text);
+        b.addActionListener(e -> show(key));
+        side.add(b);
+        side.add(Box.createVerticalStrut(3));
+        navKeys.put(b, key);
+    }
+
     private JButton navButton(String text) {
-        JButton b = new JButton(text);
+        U.RoundButton b = new U.RoundButton(text, new Color(0x18, 0x18, 0x1E), U.TEXT);
         b.setFont(U.F.deriveFont(14f));
-        b.setForeground(U.TEXT);
-        b.setBackground(new Color(0x10, 0x10, 0x13));
-        b.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
         b.setHorizontalAlignment(JButton.LEFT);
+        b.setBorder(BorderFactory.createEmptyBorder(7, 12, 7, 10));
         b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
-        b.setFocusPainted(false);
-        b.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        b.setAlignmentX(LEFT_ALIGNMENT);
         navs.add(b);
         return b;
     }
@@ -132,7 +187,7 @@ class Shell extends JFrame {
         bar.setBackground(new Color(0x10, 0x10, 0x13));
         bar.setBorder(BorderFactory.createEmptyBorder(8, 14, 8, 14));
         JPanel left = U.row();
-        left.add(U.bold(navTitle(), 15, U.TEXT));
+        left.add(titleLab);
         bar.add(left, BorderLayout.WEST);
 
         search.setPreferredSize(new Dimension(320, 32));
@@ -181,13 +236,40 @@ class Shell extends JFrame {
             case "live": return "直播";
             case "settings": return "设置";
             case "search": return "搜索";
+            case "weekly": return "每周必看";
+            case "precious": return "入站必刷";
+            case "bangumiidx": return "番剧索引";
+            case "articlerank": return "专栏榜";
+            case "manga": return "漫画";
+            case "show": return "会员购";
+            case "topics": return "话题广场";
+            case "later": return "稍后再看";
+            case "bangumi": return "追番";
+            case "follow": return "关注";
+            case "fans": return "粉丝";
+            case "tags": return "关注分组";
+            case "space": return "我的空间";
+            case "message": return "消息";
+            case "black": return "黑名单";
+            case "medals": return "勋章";
+            case "coin": return "硬币记录";
+            case "exp": return "经验记录";
+            case "loginlog": return "登录记录";
+            case "vip": return "大会员";
+            case "livefollow": return "关注直播";
+            case "livearea": return "直播分区";
             default: return "首页推荐";
         }
     }
 
     void show(String key) {
         nav = key;
-        for (JButton b : navs) b.setBackground(new Color(0x10, 0x10, 0x13));
+        titleLab.setText(navTitle());
+        for (JButton b : navs) {
+            boolean on = key.equals(navKeys.get(b));
+            U.fill(b, on ? new Color(0x33, 0x22, 0x2B) : new Color(0x18, 0x18, 0x1E));
+            b.setForeground(on ? U.ACCENT : U.TEXT);
+        }
         switch (key) {
             case "popular":
                 setContent(new FeedPanel(this, new FeedPanel.Source() {
@@ -216,6 +298,28 @@ class Shell extends JFrame {
                 break;
             case "fav": openFav(); break;
             case "live": openLive(); break;
+            case "weekly": setContent(ExplorePages.weekly(this)); break;
+            case "precious": setContent(ExplorePages.precious(this)); break;
+            case "later": setContent(ExplorePages.watchLater(this)); break;
+            case "bangumiidx": setContent(ExplorePages.bangumiIndex(this)); break;
+            case "articlerank": setContent(ExplorePages.articles(this)); break;
+            case "manga": setContent(ExplorePages.manga(this)); break;
+            case "show": setContent(ExplorePages.shows(this)); break;
+            case "topics": setContent(ExplorePages.topics(this)); break;
+            case "bangumi": setContent(ExplorePages.bangumiHome(this)); break;
+            case "follow": setContent(ExplorePages.followings(this)); break;
+            case "fans": setContent(ExplorePages.fans(this)); break;
+            case "tags": setContent(ExplorePages.followTags(this)); break;
+            case "space": openSelf(); break;
+            case "message": setContent(ExplorePages.messages(this)); break;
+            case "black": setContent(ExplorePages.blackList(this)); break;
+            case "medals": setContent(ExplorePages.medals(this)); break;
+            case "coin": setContent(ExplorePages.coinLog(this)); break;
+            case "exp": setContent(ExplorePages.expLog(this)); break;
+            case "loginlog": setContent(ExplorePages.loginRecords(this)); break;
+            case "vip": setContent(ExplorePages.vip(this)); break;
+            case "livefollow": setContent(ExplorePages.followLive(this)); break;
+            case "livearea": setContent(ExplorePages.liveAreas(this)); break;
             case "settings": setContent(new SettingsPanel(this)); break;
             default:
                 setContent(new FeedPanel(this, new FeedPanel.Source() {
@@ -316,6 +420,44 @@ class Shell extends JFrame {
                 }));
             });
         });
+    }
+
+    /** 追番 / 追剧 / 追国创：先选类型，再列自己的收藏。 */
+    private void chooseBangumi() {
+        String[] names = {"追番（动画）", "追剧（影视）", "国创", "纪录片", "综艺"};
+        int[] types = {1, 2, 4, 3, 7};
+        String s = (String) JOptionPane.showInputDialog(this, "选类型", "追番",
+                JOptionPane.PLAIN_MESSAGE, null, names, names[0]);
+        if (s == null) return;
+        int idx = 0;
+        for (int i = 0; i < names.length; i++) if (names[i].equals(s)) idx = i;
+        setContent(ExplorePages.myBangumi(this, types[idx], names[idx]));
+    }
+
+    private void openSelf() {
+        U.bg(() -> {
+            Models.User u = null;
+            try {
+                u = BiliApi.nav();
+            } catch (Throwable ignored) {
+            }
+            final Models.User got = u;
+            U.now(() -> {
+                if (got == null || !got.login) {
+                    setStatus("先登录才能看自己的空间");
+                    return;
+                }
+                setContent(ExplorePages.space(this, got.mid, got.name));
+            });
+        });
+    }
+
+    void openSpace(long mid, String name) {
+        if (mid <= 0) {
+            setStatus("这条没有 UID，打不开空间");
+            return;
+        }
+        setContent(ExplorePages.space(this, mid, name));
     }
 
     private void openLive() {

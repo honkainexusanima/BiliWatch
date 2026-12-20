@@ -1,4 +1,4 @@
-当前版本：**2.9.209**（versionCode 239） · [下载 / Release](https://github.com/honkainexusanima/BiliWatch-update/releases/tag/v2.9.209)
+当前版本：**2.9.210**（versionCode 240） · [下载 / Release](https://github.com/honkainexusanima/BiliWatch-update/releases/tag/v2.9.210)
 
 # BiliWatch-update
 
@@ -6,28 +6,36 @@ BiliWatch 是面向小屏 / 手表（默认 240×320，可自适应）的非官�
 
 ## 当前版本
 
-- 版本：**2.9.209**（versionCode 239）
+- 版本：**2.9.210**（versionCode 240）
 - 主包：**356,634 字节**（约 348 KB）
-- SHA-256：`a38000a5e9205c1f559b34328ecc6342dc9649d929e2ef430eb2a1e64c4282ad`
+- SHA-256：`4865808cac40dd775b6fadf87bfa175856716d4bb5dde14dffd49b9d34bd4724`
 - 更新清单：[`update.json`](./update.json)
 
 ### 全部平台下载（CDN 直链）
 
 | 平台 | 文件 | 直链 |
 | --- | --- | --- |
-| Android 7.0+ | BiliWatch-2.9.209.apk | https://aka.doubaocdn.com/s/S8P98XQMtH |
-| Windows x64（内置 JRE 17） | BiliWatch-Desktop-2.9.209-Windows-x64.zip | https://aka.doubaocdn.com/s/vUlN4E5nDd |
-| Debian / Ubuntu（内置运行时） | biliwatch_2.9.209_all.deb | https://aka.doubaocdn.com/s/Zz7KQD1Fou |
-| 便携（需 Java 11+） | BiliWatch-Desktop-2.9.209-portable.zip | https://aka.doubaocdn.com/s/bYfMq4QG2Z |
-| macOS Intel（x86_64，内置运行时） | BiliWatch-Desktop-2.9.209-macOS-Intel.zip | https://aka.doubaocdn.com/s/uePn3zfQGg |
-| macOS Apple 芯片（arm64，内置运行时） | BiliWatch-Desktop-2.9.209-macOS-AppleSilicon.zip | https://aka.doubaocdn.com/s/lSJHqktcLj |
-| 桌面可执行 jar | BiliWatch-2.9.209.jar | https://aka.doubaocdn.com/s/CDNQpV0vdu |
+| Android 7.0+ | BiliWatch-2.9.210.apk | https://aka.doubaocdn.com/s/i8iSz7QMft |
+| Windows x64（内置 JRE 17） | BiliWatch-Desktop-2.9.210-Windows-x64.zip | https://aka.doubaocdn.com/s/6oLtiI1RLt |
+| Debian / Ubuntu（内置运行时） | biliwatch_2.9.210_all.deb | https://aka.doubaocdn.com/s/3ih3eQV7m1 |
+| 便携（需 Java 11+） | BiliWatch-Desktop-2.9.210-portable.zip | https://aka.doubaocdn.com/s/fAMq2yeTpY |
+| macOS Intel（x86_64，内置运行时） | BiliWatch-Desktop-2.9.210-macOS-Intel.zip | https://aka.doubaocdn.com/s/yg9KSO93lC |
+| macOS Apple 芯片（arm64，内置运行时） | BiliWatch-Desktop-2.9.210-macOS-AppleSilicon.zip | https://aka.doubaocdn.com/s/ic7kPUEUtK |
+| 桌面可执行 jar | BiliWatch-2.9.210.jar | https://aka.doubaocdn.com/s/sAbWqiRCNw |
 | 扫码助手 1.3 | 扫码助手-1.3.apk | https://aka.doubaocdn.com/s/xnnyZyHsHN |
 | YouTube 扩展 1.2 | BiliWatch-YouTube-ext-1.2.apk | https://aka.doubaocdn.com/s/FHuKbXDGxn |
 
-GitHub Release 同页有全部同一批附件与两端源码快照：https://github.com/honkainexusanima/BiliWatch-update/releases/tag/v2.9.209
+GitHub Release 同页有全部同一批附件与两端源码快照：https://github.com/honkainexusanima/BiliWatch-update/releases/tag/v2.9.210
 
-### 2.9.209 修闪退 + 菜单去重
+### 2.9.210 桌面端看得清 + 功能补齐
+
+- **修“看不清”**：桌面按钮改成自绘圆角（不再跟随系统浅色主题，Windows 下不会出现白底浅字），全局皮肤统一深底白字，文本框/下拉/提示框一并改深色；基准字号 13 → 14，设置里新增「界面字号：小 13 / 标准 14 / 大 16 / 特大 18」，重启生效。
+- 侧栏按「发现 / 我的 / 直播 / 系统」分组并可滚动，选中项高亮成主题色。
+- 对照 bilibili.com 补齐 16 个页面，全部复用手机端同一套 `BiliApi`：每周必看（期数 → 当期视频）、入站必刷、稍后再看、追番（我的追番 / 番剧索引 / 国创 / 电影 / 电视剧 / 纪录片，进作品可看剧集并直接播）、关注、粉丝、关注分组（进组看成员）、我的空间（粉丝/关注/投稿数 + 投稿流）、消息、黑名单、粉丝勋章、硬币记录、经验记录、登录记录、大会员、专栏榜、番剧索引、话题广场、漫画、会员购、关注直播、直播分区。
+- 番剧可直接播放：剧集列表走 `bangumiEpisodes`，点一话用同一套取流播，取不到才退回网页。
+- 桌面自检扩到 35 项（推荐/热门/排行/番剧榜/搜索/详情/取流/评论 + 25 个新接口探活），带历史 Cookie 实测全 PASS。
+
+### 2.9.210 修闪退 + 菜单去重
 
 - **修「关注分组」点一下就闪退**：`FollowTagsActivity` 漏在 `AndroidManifest.xml` 注册，一点必然 `ActivityNotFoundException`；已补注册，并把全工程「所有 Activity 类 vs 清单声明」比对了一遍，其余 65 个都已注册。
 - 菜单去掉三项重复磁贴，功能一个没少：
@@ -141,13 +149,13 @@ GitHub Release 同页有全部同一批附件与两端源码快照：https://git
 
 Windows / Debian / macOS 与手机端共用同一套内核（`Net`、`BiliApi`、`Models`、`Prefs`），功能对齐手机版。
 
-- Windows x64：`BiliWatch-Desktop-2.9.209-Windows-x64.zip`（内置 Java 17，解压即用）
-- Debian / Ubuntu：`biliwatch_2.9.209_all.deb`（内置裁剪运行时，装完命令 `biliwatch`）
-- 便携：`BiliWatch-Desktop-2.9.209-portable.zip`（需 Java 11+）
-- macOS Intel：`BiliWatch-Desktop-2.9.209-macOS-Intel.zip`
-- macOS Apple 芯片：`BiliWatch-Desktop-2.9.209-macOS-AppleSilicon.zip`
+- Windows x64：`BiliWatch-Desktop-2.9.210-Windows-x64.zip`（内置 Java 17，解压即用）
+- Debian / Ubuntu：`biliwatch_2.9.210_all.deb`（内置裁剪运行时，装完命令 `biliwatch`）
+- 便携：`BiliWatch-Desktop-2.9.210-portable.zip`（需 Java 11+）
+- macOS Intel：`BiliWatch-Desktop-2.9.210-macOS-Intel.zip`
+- macOS Apple 芯片：`BiliWatch-Desktop-2.9.210-macOS-AppleSilicon.zip`
 
-桌面端（含 macOS）均内置检查更新：启动时静默检查一次，也可在「设置 → 更新 → 检查更新」；发现新版本可一键自更新（下载 jar、校验 SHA-256、替换后重启）。
+桌面端（含 macOS）均内置检查更新；字小可在「设置 → 界面字号」放大：启动时静默检查一次，也可在「设置 → 更新 → 检查更新」；发现新版本可一键自更新（下载 jar、校验 SHA-256、替换后重启）。
 
 ## 全平台发布约定
 

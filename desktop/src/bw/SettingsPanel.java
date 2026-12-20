@@ -30,6 +30,8 @@ class SettingsPanel extends JPanel {
         col.add(U.bold("设置", 20, U.TEXT));
         col.add(Box.createVerticalStrut(10));
 
+        col.add(card("界面字号", fontRow()));
+        col.add(Box.createVerticalStrut(10));
         col.add(card("默认清晰度", qnRow()));
         col.add(Box.createVerticalStrut(10));
         col.add(card("播放器", playerRow()));
@@ -61,6 +63,31 @@ class SettingsPanel extends JPanel {
         c.add(wrap, BorderLayout.CENTER);
         c.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
         return c;
+    }
+
+    /** 界面字号：直接解决“字小看不清”，选完重启生效。 */
+    private JPanel fontRow() {
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        row.setOpaque(false);
+        String[] names = {"小 13", "标准 14", "大 16", "特大 18"};
+        int[] sizes = {13, 14, 16, 18};
+        JLabel cur = U.label("当前：" + Prefs.getInt("ui_font", 14), 12, U.ACCENT);
+        for (int i = 0; i < names.length; i++) {
+            final int px = sizes[i];
+            JButton b = U.button(names[i]);
+            b.addActionListener(e -> {
+                Prefs.setInt("ui_font", px);
+                cur.setText("当前：" + px);
+                shell.setStatus("字号已设为 " + px + "，重启窗口后生效");
+            });
+            row.add(b);
+        }
+        row.add(cur);
+        JPanel all = U.col();
+        all.add(row);
+        all.add(Box.createVerticalStrut(4));
+        all.add(U.wrap("深色底 + 白字是默认皮肤；按钮不再跟随系统浅色主题，Windows 下不会出现白底浅字。改字号需重启应用。", 11, U.SUB));
+        return all;
     }
 
     private JPanel qnRow() {
@@ -239,7 +266,7 @@ class SettingsPanel extends JPanel {
 
     private JPanel aboutRow() {
         JPanel box = U.col();
-        box.add(U.wrap("BiliWatch 桌面版 2.9.208（versionCode 238）\n"
+        box.add(U.wrap("BiliWatch 桌面版 2.9.210（versionCode 240）\n"
                 + "与手机端共用同一套核心：Net（WBI 签名、Cookie、设备指纹）、BiliApi（全部接口）、Models。\n"
                 + "界面为 Swing 重写，不依赖 Android 运行时，Windows 10+ 与 Debian 12+ 都能跑。\n"
                 + "非官方客户端，仅使用账号自己的 Cookie 与公开接口。", 12, U.SUB));
