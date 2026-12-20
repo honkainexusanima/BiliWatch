@@ -494,4 +494,26 @@ final class U {
         l.setHorizontalAlignment(SwingConstants.CENTER);
         return l;
     }
+
+    // 窗口位置/尺寸记忆（偏好存 "x,y,w,h"）
+    static void saveBounds(String key, java.awt.Window w) {
+        try {
+            java.awt.Rectangle r = w.getBounds();
+            com.bili.watch.Prefs.set("win_" + key, r.x + "," + r.y + "," + r.width + "," + r.height);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    static java.awt.Rectangle bounds(String key) {
+        try {
+            String v = com.bili.watch.Prefs.get("win_" + key, "");
+            if (v == null || v.trim().isEmpty()) return null;
+            String[] p = v.split(",");
+            if (p.length != 4) return null;
+            return new java.awt.Rectangle(Integer.parseInt(p[0].trim()), Integer.parseInt(p[1].trim()),
+                    Integer.parseInt(p[2].trim()), Integer.parseInt(p[3].trim()));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
 }

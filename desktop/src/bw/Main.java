@@ -34,6 +34,8 @@ public final class Main {
         }
         Prefs.init(dataDir);
         Net.init();
+        Mpv.init();
+        Runtime.getRuntime().addShutdownHook(new Thread(Mpv::stopAll, "mpv-stop"));
 
         String mode = args.length > 0 ? args[0] : "";
         if ("--setcookie".equals(mode) && args.length > 1) {
@@ -94,6 +96,40 @@ public final class Main {
                     }
                 }).start();
             }
+            if (mode.startsWith("--smoke-player")) {
+                new Thread(() -> {
+                    try {
+                        Thread.sleep(900);
+                        String v = System.getenv("BW_SMOKE_VIDEO");
+                        if (v == null || v.isEmpty()) v = "/tmp/smoke.mp4";
+                        final String target = v;
+                        U.now(() -> {
+                            PlayerWindow.open(shell, MediaTrack.local(new File(target)));
+                        });
+                    } catch (InterruptedException ignored) {
+                    }
+                }).start();
+            }
+            if (mode.startsWith("--play=")) {
+                final String target = mode.substring("--play=".length());
+                new Thread(() -> {
+                    try {
+                        Thread.sleep(700);
+                        U.now(() -> playTarget(shell, target));
+                    } catch (InterruptedException ignored) {
+                    }
+                }).start();
+            }
+            if (!mode.isEmpty() && !mode.startsWith("--")) {
+                final String target = mode;
+                new Thread(() -> {
+                    try {
+                        Thread.sleep(400);
+                        U.now(() -> playTarget(shell, target));
+                    } catch (InterruptedException ignored) {
+                    }
+                }).start();
+            }
             if (mode.startsWith("--smoke-") && !mode.equals("--smoke-detail")
                     && !mode.equals("--smoke-login") && !mode.equals("--smoke-play")) {
                 final String key = mode.substring("--smoke-".length());
@@ -121,6 +157,23 @@ public final class Main {
                 smoke(shell);
             }
         });
+    }
+
+    /** 命令行 / 文件关联入口：文件路径或 http(s)、rtsp、rtmp 链接直接进播放器。 */
+    private static void playTarget(Shell shell, String target) {
+        if (target == null || target.isEmpty()) return;
+        if (target.startsWith("file://")) {
+            try {
+                target = new File(java.net.URI.create(target)).getAbsolutePath();
+            } catch (Throwable ignored) {
+            }
+        }
+        if (target.startsWith("http://") || target.startsWith("https://")
+                || target.startsWith("rtsp://") || target.startsWith("rtmp://")) {
+            Player.playUrl(shell, target);
+        } else {
+            Player.playFile(shell, new File(target));
+        }
     }
 
     /** 全局皮肤：把系统 L&F 的字号与浅色控件统一改成深色 + 白字，避免白底白字看不清。 */
@@ -305,6 +358,36 @@ public final class Main {
         fail += probe("关注直播", () -> BiliApi.followLive(1).size());
         fail += probe("直播分区", () -> BiliApi.liveArea(0, "online", 1).size());
         fail += probe("我的空间", () -> BiliApi.spaceVideos(self, 1).size());
+
+        // 播放器：内核、字幕解析、系统控件
+        String mpv = Mpv.findExe();
+        System.out.println((mpv == null ? "WARN" : "PASS") + " 播放内核: " + (mpv == null ? "未安装 mpv（回退外部播放器）" : mpv));
+        try {
+            File srt = new File(dataDir, "selftest.srt");
+            java.nio.file.Files.write(srt.toPath(), ("1\n00:00:01,000 --> 00:00:02,000\n你好\n\n"
+                    + "2\n00:00:03,500 --> 00:00:05,000\n字幕二\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Lyrics ly = Lyrics.parse(srt);
+            int at = ly.indexAt(3600);
+            boolean ok = ly.lines.size() == 2 && at == 1;
+            System.out.println((ok ? "PASS" : "FAIL") + " 字幕解析(SRT): " + ly.lines.size() + " 行 · 3.6s 命中第 " + (at + 1) + " 行");
+            if (!ok) fail++;
+            File lrc = new File(dataDir, "selftest.lrc");
+            java.nio.file.Files.write(lrc.toPath(), ("[ti:测试]\n[00:00.50]第一句\n[00:02.00]第二句\n[00:04.00][00:06.00]重复句\n")
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Lyrics l2 = Lyrics.parse(lrc);
+            File srtOut = new File(dataDir, "selftest-lrc.srt");
+            String srtPath = l2.toSrt(srtOut);
+            boolean ok2 = l2.lines.size() == 4 && srtPath != null && srtOut.length() > 20;
+            System.out.println((ok2 ? "PASS" : "FAIL") + " 歌词解析(LRC): " + l2.lines.size() + " 行 · 转 SRT "
+                    + (srtPath != null ? "成功" : "失败"));
+            if (!ok2) fail++;
+        } catch (Throwable t) {
+            System.out.println("FAIL 字幕/歌词解析: " + t);
+            fail++;
+        }
+        System.out.println((SysMedia.mprisSupported() ? "PASS" : "WARN") + " 系统媒体控件: " + SysMedia.statusText());
+        System.out.println((SysMedia.isRegistered() ? "PASS" : "WARN") + " 默认播放器注册: "
+                + (SysMedia.isRegistered() ? "已注册" : "未注册（设置里可一键注册）"));
 
         System.out.println(fail == 0 ? "SELFTEST_OK" : "SELFTEST_FAIL " + fail);
         return fail == 0 ? 0 : 1;

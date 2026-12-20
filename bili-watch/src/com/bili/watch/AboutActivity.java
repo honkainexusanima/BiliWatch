@@ -1,0 +1,198 @@
+package com.bili.watch;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+/** 关于：版本、检查更新、更新日志、开源地址。 */
+public class AboutActivity extends Activity {
+    private static final String[][] LOG = {
+            {"2.9.209", "修「关注分组」闪退：这个页面漏在清单里注册，点进去必然 ActivityNotFound；已补上。菜单去掉三项重复磁贴：账号（设置→账号已有）、关于（设置→关于已有）、数据看板（并入探索第一格），功能都还在。"},
+            {"2.9.208", "桌面端新增 macOS 版（Intel 与 Apple 芯片各一个 .app，内置 Java 运行时），并支持一键自更新：查到新版直接下载校验 sha256 后替换 jar 并重启。"},
+            {"2.9.207", "日程改用真实开播时间：从主播的动态「直播预约」卡（形如 12-20 19:30 直播）解析，其次用直播间开播时间，再次从房间标题/简介里认日期时间；预约列表也会显示开播时间，查不到才退回当前时间。"},
+            {"2.9.206", "直播预约可加进系统日程：直播间点「预约」后会问一次，已预约的直播间出现「日程」按钮；直播页新增「预约」分区，列表里每行都能一键加日程或取消预约。"},
+            {"2.9.205", "清理失效与重复：去掉课堂/综艺两个取不到内容的分区，番剧与资讯隐藏不可用的「排行」，国创等空区直接进排行；菜单去掉与设置重复的缓存入口，抽屉去掉重复的账号与关于；看板只留数据，不再重复菜单入口。"},
+            {"2.9.204", "去重：直播三入口并成一页、探索与工具箱合并、链接入口并入浏览器；排行榜移出番剧影视分区。"},
+            {"2.9.203", "补齐分区浏览（最新/排行、长按置顶）、排行榜扩到 21 个分区、新增番剧影视榜。"},
+            {"2.9.202", "修复扫码与分享；评论、动态、私信可发图。"},
+    };
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Ui.applyMetrics(this);
+        setContentView(build());
+    }
+
+    private View build() {
+        FrameLayout root = Ui.pageRoot(this);
+        LinearLayout page = Ui.col(this);
+        page.setPadding(Ui.dp(this, 8), Ui.statusH(this), Ui.dp(this, 8), 0);
+        page.addView(Ui.topBar(this, "关于", v -> finish(), null));
+
+        ScrollView scroll = Ui.scrollView(this);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout list = Ui.col(this);
+
+        LinearLayout hero = Ui.row(this);
+        hero.setBackground(Ui.glass(this, 14));
+        hero.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
+        TextView logo = Ui.bold(this, "B", 18, 0xFFFFFFFF);
+        logo.setGravity(Gravity.CENTER);
+        logo.setBackground(Ui.stroke(0x55FB7299, 0x99FB7299, 14, this));
+        hero.addView(logo, Ui.lp(Ui.dp(this, 42), Ui.dp(this, 42)));
+        LinearLayout col = Ui.col(this);
+        col.setPadding(Ui.dp(this, 8), 0, 0, 0);
+        col.addView(Ui.bold(this, "BiliWatch", 13, Ui.TEXT));
+        col.addView(Ui.text(this, "版本 " + Update.myName(this) + " · 240×320 手表版", 8, Ui.SUB));
+        col.addView(Ui.text(this, "com.bili.watch", 8, Ui.SUB));
+        hero.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        list.addView(hero, Cards.fullWidth(this, 4));
+
+        list.addView(row("检查更新", "读版本清单，有新版可下", v -> Update.manual(this)));
+        list.addView(row("更新日志", "2.9.2 起的版本记录", v -> showLog()));
+        list.addView(row("开源地址", "github.com/honkainexusanima/BiliWatch", v -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("repo",
+                        "https://github.com/honkainexusanima/BiliWatch"));
+                Ui.toast(this, "仓库地址已复制");
+            }
+        }));
+
+        list.addView(crashBlock(), Cards.fullWidth(this, 6));
+
+        TextView foot = Ui.text(this, "非官方客户端，与官方无关", 8, Ui.SUB);
+        foot.setGravity(Gravity.CENTER);
+        foot.setPadding(0, Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        list.addView(foot);
+
+        scroll.addView(list, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT));
+        page.addView(scroll, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(page, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        return root;
+    }
+
+    /** 崩溃记录直接放本页，不再单独开一个页面。 */
+    private View crashBlock() {
+        LinearLayout box = Ui.col(this);
+        box.setBackground(Ui.glass(this, 12));
+        box.setPadding(Ui.dp(this, 9), Ui.dp(this, 7), Ui.dp(this, 9), Ui.dp(this, 7));
+        LinearLayout head = Ui.row(this);
+        head.addView(Ui.bold(this, "崩溃记录", 10, Ui.TEXT), Ui.lp(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView clear = Ui.chip(this, "清空");
+        clear.setOnClickListener(v -> {
+            if (Crash.list().length() == 0) {
+                Ui.toast(this, "没有记录");
+                return;
+            }
+            Sheet.confirm(this, "清空崩溃记录？", "只删崩溃栈信息", "清空", () -> {
+                Crash.clear();
+                setContentView(build());
+            });
+        });
+        head.addView(clear, Ui.lp(Ui.dp(this, 40), Ui.dp(this, 22)));
+        box.addView(head);
+
+        org.json.JSONArray arr = Crash.list();
+        if (arr.length() == 0) {
+            TextView ok = Ui.text(this, "没有闪退记录", 8.5f, Ui.SUB);
+            ok.setPadding(0, Ui.dp(this, 4), 0, 0);
+            box.addView(ok);
+            return box;
+        }
+        int shown = 0;
+        for (int i = arr.length() - 1; i >= 0 && shown < 3; i--) {
+            org.json.JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            shown++;
+            final org.json.JSONObject item = o;
+            LinearLayout card = Ui.col(this);
+            card.setBackground(Ui.round(0x0DFFFFFF, 8, this));
+            card.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
+            TextView nm = Ui.text(this, o.optString("name"), 8.5f, Ui.TEXT);
+            nm.setSingleLine(true);
+            nm.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            card.addView(nm);
+            card.addView(Ui.text(this, Crash.time(o.optLong("t")) + " · "
+                    + o.optString("ver"), 8f, Ui.SUB));
+            card.setOnClickListener(v -> showStack(item));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = Ui.dp(this, 4);
+            box.addView(card, lp);
+        }
+        if (arr.length() > 3) {
+            TextView more = Ui.text(this, "共 " + arr.length() + " 条，只显示最近 3 条", 8f, Ui.SUB);
+            more.setPadding(0, Ui.dp(this, 3), 0, 0);
+            box.addView(more);
+        }
+        return box;
+    }
+
+    private void showStack(final org.json.JSONObject o) {
+        String text = o.optString("name") + "\n\n" + o.optString("thread") + " 线程\n\n"
+                + o.optString("stack");
+        TextView tv = Ui.text(this, text, 8, Ui.TEXT);
+        tv.setTextIsSelectable(true);
+        tv.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2));
+        ScrollView sc = Ui.scrollView(this);
+        sc.addView(tv);
+        Sheet.view(this, Crash.time(o.optLong("t")), sc, "复制", () -> {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("crash", text));
+                Ui.toast(this, "已复制到剪贴板");
+            }
+        });
+    }
+
+    private View row(String title, String sub, View.OnClickListener click) {
+        LinearLayout card = Ui.col(this);
+        card.setBackground(Ui.glass(this, 12));
+        card.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
+        LinearLayout head = Ui.row(this);
+        head.addView(Ui.bold(this, title, 10, Ui.TEXT),
+                Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView arrow = Ui.text(this, "›", 12, Ui.SUB);
+        head.addView(arrow);
+        card.addView(head);
+        card.addView(Ui.text(this, sub, 8, Ui.SUB));
+        card.setOnClickListener(click);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, Ui.dp(this, 4), 0, 0);
+        card.setLayoutParams(lp);
+        return card;
+    }
+
+    private void showLog() {
+        StringBuilder sb = new StringBuilder();
+        for (String[] row : LOG) {
+            sb.append("● ").append(row[0]).append('\n').append(row[1]).append("\n\n");
+        }
+        TextView tv = Ui.text(this, sb.toString().trim(), 8.5f, Ui.TEXT);
+        tv.setLineSpacing(Ui.dp(this, 2), 1f);
+        ScrollView sc = Ui.scrollView(this);
+        sc.addView(tv);
+        Sheet.view(this, "更新日志", sc, "知道了", null);
+    }
+
+
+
+    public static Intent intent(Activity a) {
+        return new Intent(a, AboutActivity.class);
+    }
+}

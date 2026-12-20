@@ -1,0 +1,3 @@
+-keep class com.bili.watch.youtube.** { *; }
+-keepattributes *Annotation*
+-dontwarn android.webkit.**

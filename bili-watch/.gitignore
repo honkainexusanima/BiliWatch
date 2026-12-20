@@ -1,0 +1,8 @@
+build/
+shots/
+*.apk
+*.zip
+assets/accounts.json
+*.jks
+*.keystore
+.private/

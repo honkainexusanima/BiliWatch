@@ -1,0 +1,7 @@
+-keep class com.bili.watch.scan.QrLoginActivity { *; }
+-keep class com.bili.watch.scan.ScanActivity { *; }
+-keep class com.bili.watch.scan.ScanApiActivity { *; }
+-keep class com.bili.watch.scan.ScanAuthActivity { *; }
+-keep class com.bili.watch.scan.ScanAuthManagerActivity { *; }
+-keep class com.bili.watch.scan.ScanApiContract { *; }
+-dontwarn com.google.zxing.**

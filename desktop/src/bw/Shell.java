@@ -39,9 +39,12 @@ class Shell extends JFrame {
     private final java.util.Map<JButton, String> navKeys = new java.util.HashMap<>();
     private String nav = "";
     private Models.User me;
+    private JScrollPane sideSp;
+    private JButton sideToggle;
+    private boolean sideCollapsed = Prefs.getInt("ui_side_collapsed", 0) == 1;
 
     Shell() {
-        super("BiliWatch 桌面版 2.9.212");
+        super("BiliWatch 桌面版 2.9.213");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(1040, 700));
         setSize(1280, 820);
@@ -49,11 +52,50 @@ class Shell extends JFrame {
         setLayout(new BorderLayout());
         getContentPane().setBackground(U.BG);
 
-        add(sidebar(), BorderLayout.WEST);
+        add(west(), BorderLayout.WEST);
         add(main(), BorderLayout.CENTER);
         refreshUser();
         checkUpdateQuietly();
         show("home");
+        applySideCollapse();
+    }
+
+    /** 左侧导航 + 最左边一条可折叠窄按钮（收起后只剩它）。 */
+    private JPanel west() {
+        JPanel wrap = new JPanel(new BorderLayout());
+        wrap.setBackground(new Color(0x10, 0x10, 0x13));
+        JPanel strip = new JPanel();
+        strip.setBackground(new Color(0x10, 0x10, 0x13));
+        strip.setLayout(new BoxLayout(strip, BoxLayout.Y_AXIS));
+        strip.setBorder(BorderFactory.createEmptyBorder(10, 2, 10, 2));
+        sideToggle = U.flat("<");
+        sideToggle.setToolTipText("折叠 / 展开左侧功能面板");
+        sideToggle.setMaximumSize(new Dimension(24, 28));
+        sideToggle.setPreferredSize(new Dimension(24, 28));
+        sideToggle.addActionListener(e -> {
+            sideCollapsed = !sideCollapsed;
+            Prefs.setInt("ui_side_collapsed", sideCollapsed ? 1 : 0);
+            applySideCollapse();
+        });
+        strip.add(sideToggle);
+        strip.add(Box.createVerticalStrut(8));
+        JLabel v = U.label("菜\n单", 10, new Color(0x7A, 0x7A, 0x86));
+        v.setAlignmentX(CENTER_ALIGNMENT);
+        strip.add(v);
+        wrap.add(strip, BorderLayout.WEST);
+        wrap.add(sidebar(), BorderLayout.CENTER);
+        return wrap;
+    }
+
+    private void applySideCollapse() {
+        if (sideToggle == null) return;
+        sideToggle.setText(sideCollapsed ? ">" : "<");
+        if (sideSp != null) {
+            sideSp.setVisible(!sideCollapsed);
+            sideSp.setPreferredSize(sideCollapsed ? new Dimension(0, 0) : new Dimension(196, 0));
+        }
+        revalidate();
+        repaint();
     }
 
     private JPanel sidebar() {
@@ -65,50 +107,51 @@ class Shell extends JFrame {
         JLabel logo = U.bold("BiliWatch", 20, U.ACCENT);
         logo.setAlignmentX(LEFT_ALIGNMENT);
         inner.add(logo);
-        JLabel ver = U.label("桌面版 2.9.212", 11, U.SUB);
+        JLabel ver = U.label("桌面版 2.9.213", 11, U.SUB);
         ver.setAlignmentX(LEFT_ALIGNMENT);
         inner.add(ver);
         inner.add(Box.createVerticalStrut(10));
 
-        section(inner, "发现");
-        navItem(inner, "home", "首页推荐");
-        navItem(inner, "popular", "热门");
-        navItem(inner, "rank", "排行榜");
-        navItem(inner, "channel", "分区");
-        navItem(inner, "weekly", "每周必看");
-        navItem(inner, "precious", "入站必刷");
-        navItem(inner, "pgrank", "番剧影视榜");
-        navItem(inner, "bangumiidx", "番剧索引");
-        navItem(inner, "articlerank", "专栏榜");
-        navItem(inner, "manga", "漫画");
-        navItem(inner, "show", "会员购");
-        navItem(inner, "topics", "话题广场");
+        JPanel discover = section(inner, "discover", "发现");
+        navItem(discover, "home", "首页推荐");
+        navItem(discover, "popular", "热门");
+        navItem(discover, "rank", "排行榜");
+        navItem(discover, "channel", "分区");
+        navItem(discover, "weekly", "每周必看");
+        navItem(discover, "precious", "入站必刷");
+        navItem(discover, "pgrank", "番剧影视榜");
+        navItem(discover, "bangumiidx", "番剧索引");
+        navItem(discover, "articlerank", "专栏榜");
+        navItem(discover, "manga", "漫画");
+        navItem(discover, "show", "会员购");
+        navItem(discover, "topics", "话题广场");
 
-        section(inner, "我的");
-        navItem(inner, "dynamic", "动态");
-        navItem(inner, "history", "观看历史");
-        navItem(inner, "later", "稍后再看");
-        navItem(inner, "fav", "收藏夹");
-        navItem(inner, "bangumi", "追番");
-        navItem(inner, "follow", "关注");
-        navItem(inner, "fans", "粉丝");
-        navItem(inner, "tags", "关注分组");
-        navItem(inner, "space", "我的空间");
-        navItem(inner, "message", "消息");
-        navItem(inner, "black", "黑名单");
-        navItem(inner, "medals", "勋章");
-        navItem(inner, "coin", "硬币记录");
-        navItem(inner, "exp", "经验记录");
-        navItem(inner, "loginlog", "登录记录");
-        navItem(inner, "vip", "大会员");
+        JPanel mine = section(inner, "mine", "我的");
+        navItem(mine, "dynamic", "动态");
+        navItem(mine, "history", "观看历史");
+        navItem(mine, "later", "稍后再看");
+        navItem(mine, "fav", "收藏夹");
+        navItem(mine, "bangumi", "追番");
+        navItem(mine, "follow", "关注");
+        navItem(mine, "fans", "粉丝");
+        navItem(mine, "tags", "关注分组");
+        navItem(mine, "space", "我的空间");
+        navItem(mine, "message", "消息");
+        navItem(mine, "black", "黑名单");
+        navItem(mine, "medals", "勋章");
+        navItem(mine, "coin", "硬币记录");
+        navItem(mine, "exp", "经验记录");
+        navItem(mine, "loginlog", "登录记录");
+        navItem(mine, "vip", "大会员");
 
-        section(inner, "直播");
-        navItem(inner, "live", "直播推荐");
-        navItem(inner, "livefollow", "关注直播");
-        navItem(inner, "livearea", "直播分区");
+        JPanel live = section(inner, "live", "直播");
+        navItem(live, "live", "直播推荐");
+        navItem(live, "livefollow", "关注直播");
+        navItem(live, "livearea", "直播分区");
 
-        section(inner, "系统");
-        navItem(inner, "settings", "设置");
+        JPanel sys = section(inner, "system", "系统");
+        navItem(sys, "player", "播放器");
+        navItem(sys, "settings", "设置");
 
         inner.add(Box.createVerticalStrut(14));
 
@@ -146,18 +189,42 @@ class Shell extends JFrame {
         sp.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         sp.getViewport().setBackground(new Color(0x10, 0x10, 0x13));
         sp.getVerticalScrollBar().setUnitIncrement(28);
+        sideSp = sp;
 
         JPanel side = new JPanel(new BorderLayout());
         side.setBackground(new Color(0x10, 0x10, 0x13));
         side.add(sp, BorderLayout.CENTER);
+        if (sideCollapsed) sp.setVisible(false);
         return side;
     }
 
-    private void section(JPanel side, String text) {
-        JLabel l = U.label(text, 11, new Color(0x7A, 0x7A, 0x86));
-        l.setAlignmentX(LEFT_ALIGNMENT);
-        l.setBorder(BorderFactory.createEmptyBorder(10, 6, 4, 0));
-        side.add(l);
+    /** 分组头：点一下折叠 / 展开，状态记在偏好里。 */
+    private JPanel section(JPanel side, String key, String text) {
+        boolean collapsed = Prefs.getInt("sec_" + key, 0) == 1;
+        JPanel box = new JPanel();
+        box.setOpaque(false);
+        box.setLayout(new BoxLayout(box, BoxLayout.Y_AXIS));
+        box.setAlignmentX(LEFT_ALIGNMENT);
+        box.setVisible(!collapsed);
+
+        JButton head = U.flat((collapsed ? "＋ " : "－ ") + text);
+        head.setFont(U.F.deriveFont(11f));
+        head.setForeground(new Color(0x8A, 0x8A, 0x96));
+        head.setHorizontalAlignment(JButton.LEFT);
+        head.setBorder(BorderFactory.createEmptyBorder(8, 4, 2, 0));
+        head.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+        head.setAlignmentX(LEFT_ALIGNMENT);
+        head.setToolTipText("折叠 / 展开「" + text + "」分组");
+        head.addActionListener(e -> {
+            boolean nowHidden = box.isVisible();
+            box.setVisible(!nowHidden);
+            head.setText((nowHidden ? "＋ " : "－ ") + text);
+            Prefs.setInt("sec_" + key, nowHidden ? 1 : 0);
+            side.revalidate();
+        });
+        side.add(head);
+        side.add(box);
+        return box;
     }
 
     private void navItem(JPanel side, String key, String text) {
@@ -218,7 +285,7 @@ class Shell extends JFrame {
         foot.setBackground(new Color(0x10, 0x10, 0x13));
         foot.setBorder(BorderFactory.createEmptyBorder(5, 14, 5, 14));
         foot.add(status, BorderLayout.WEST);
-        JLabel tip = U.label("mpv / ffplay / VLC 任一即可播", 11, U.SUB);
+        JLabel tip = U.label("播放器支持本地音视频 / 网络串流 / 字幕歌词", 11, U.SUB);
         foot.add(tip, BorderLayout.EAST);
         root.add(foot, BorderLayout.SOUTH);
         return root;
@@ -235,6 +302,7 @@ class Shell extends JFrame {
             case "fav": return "收藏夹";
             case "live": return "直播";
             case "settings": return "设置";
+            case "player": return "播放器";
             case "search": return "搜索";
             case "weekly": return "每周必看";
             case "precious": return "入站必刷";
@@ -320,6 +388,11 @@ class Shell extends JFrame {
             case "vip": setContent(ExplorePages.vip(this)); break;
             case "livefollow": setContent(ExplorePages.followLive(this)); break;
             case "livearea": setContent(ExplorePages.liveAreas(this)); break;
+            case "player":
+                PlayerWindow w = PlayerWindow.instance();
+                PlayerWindow.open(this, null);
+                setStatus("播放器已打开：打开文件 / 打开串流 / 拖入文件即可播放");
+                break;
             case "settings": setContent(new SettingsPanel(this)); break;
             default:
                 setContent(new FeedPanel(this, new FeedPanel.Source() {

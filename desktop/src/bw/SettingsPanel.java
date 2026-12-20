@@ -34,7 +34,11 @@ class SettingsPanel extends JPanel {
         col.add(Box.createVerticalStrut(10));
         col.add(card("默认清晰度", qnRow()));
         col.add(Box.createVerticalStrut(10));
-        col.add(card("播放器", playerRow()));
+        col.add(card("播放器（内置）", mediaRow()));
+        col.add(Box.createVerticalStrut(10));
+        col.add(card("面板与折叠", panelRow()));
+        col.add(Box.createVerticalStrut(10));
+        col.add(card("播放器内核 / 外部程序", playerRow()));
         col.add(Box.createVerticalStrut(10));
         col.add(card("账号", accountRow()));
         col.add(Box.createVerticalStrut(10));
@@ -126,6 +130,118 @@ class SettingsPanel extends JPanel {
             case 16: return "360P";
             default: return qn + "";
         }
+    }
+
+    /** 内置播放器：音量、倍速、字幕、系统控件、注册为默认播放器。 */
+    private JPanel mediaRow() {
+        JPanel all = U.col();
+        JLabel state = U.label(Mpv.findExe() == null ? "内核：未找到 mpv（下面有安装方法）" : "内核：已就绪", 12, U.SUB);
+        JPanel row1 = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+        row1.setOpaque(false);
+        JButton open = U.accent("打开播放器");
+        open.addActionListener(e -> PlayerWindow.open(shell, null));
+        JButton reg = U.button(SysMedia.isRegistered() ? "已注册为系统播放器" : "注册为系统播放器");
+        reg.addActionListener(e -> {
+            String msg = SysMedia.registerAsPlayer();
+            reg.setText(SysMedia.isRegistered() ? "已注册为系统播放器" : "注册为系统播放器");
+            shell.setStatus(msg);
+            U.toast(shell, msg);
+        });
+        JButton unreg = U.flat("取消注册");
+        unreg.addActionListener(e -> U.toast(shell, SysMedia.unregisterPlayer()));
+        JButton sys = U.button(SysMedia.attached() ? "系统媒体控件：开" : "系统媒体控件：关");
+        sys.addActionListener(e -> {
+            if (SysMedia.attached()) {
+                SysMedia.detach();
+                sys.setText("系统媒体控件：关");
+                shell.setStatus("已断开系统媒体控件");
+            } else {
+                boolean ok = SysMedia.attach(PlayerWindow.instance());
+                sys.setText(ok ? "系统媒体控件：开" : "系统媒体控件：不可用");
+                shell.setStatus(SysMedia.statusText());
+            }
+        });
+        row1.add(open);
+        row1.add(reg);
+        row1.add(unreg);
+        row1.add(sys);
+        all.add(row1);
+        all.add(Box.createVerticalStrut(6));
+
+        JPanel row2 = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+        row2.setOpaque(false);
+        row2.add(U.label("默认音量", 12, U.SUB));
+        for (int v : new int[]{40, 60, 80, 100, 120}) {
+            JButton b = U.flat(v + "%");
+            b.addActionListener(e -> {
+                Prefs.setInt("media_volume", v);
+                Mpv.setVolume(v);
+                shell.setStatus("默认音量 " + v + "%");
+            });
+            row2.add(b);
+        }
+        row2.add(Box.createHorizontalStrut(10));
+        row2.add(U.label("字幕字号", 12, U.SUB));
+        for (int v : new int[]{36, 46, 56, 66}) {
+            JButton b = U.flat(String.valueOf(v));
+            b.addActionListener(e -> {
+                Prefs.setInt("sub_size", v);
+                shell.setStatus("字幕字号 " + v + "（下次播放生效）");
+            });
+            row2.add(b);
+        }
+        all.add(row2);
+        all.add(Box.createVerticalStrut(4));
+        all.add(state);
+        all.add(U.wrap("内置播放器支持：本地 mp4/mkv/avi/mov/flv/mp3/flac/wav…、http/https 直链、m3u8、mpd、rtsp、rtmp；"
+                + "字幕 srt/ass/ssa/vtt/lrc 自动匹配同名文件，也可拖进窗口。"
+                + "注册为系统播放器后，双击音视频文件直接用 BiliWatch 打开。", 11, U.SUB));
+        return all;
+    }
+
+    /** 两侧功能面板的折叠设置：左侧导航、播放列表、各分组默认折叠。 */
+    private JPanel panelRow() {
+        JPanel all = U.col();
+        JPanel row = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+        row.setOpaque(false);
+        JButton side = U.button(Prefs.getInt("ui_side_collapsed", 0) == 1 ? "左侧导航：已收起" : "左侧导航：展开");
+        side.addActionListener(e -> {
+            boolean c = Prefs.getInt("ui_side_collapsed", 0) == 1;
+            Prefs.setInt("ui_side_collapsed", c ? 0 : 1);
+            side.setText(!c ? "左侧导航：已收起" : "左侧导航：展开");
+            shell.setStatus("左侧导航折叠状态已保存，重启或点侧栏小箭头生效");
+        });
+        JButton pl = U.button(Prefs.getInt("pl_collapsed", 0) == 1 ? "播放列表：已收起" : "播放列表：展开");
+        pl.addActionListener(e -> {
+            boolean c = Prefs.getInt("pl_collapsed", 0) == 1;
+            Prefs.setInt("pl_collapsed", c ? 0 : 1);
+            pl.setText(!c ? "播放列表：已收起" : "播放列表：展开");
+            shell.setStatus("播放列表折叠状态已保存");
+        });
+        row.add(side);
+        row.add(pl);
+        all.add(row);
+        all.add(Box.createVerticalStrut(6));
+        JPanel row2 = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 6, 0));
+        row2.setOpaque(false);
+        row2.add(U.label("启动时折叠分组：", 12, U.SUB));
+        String[][] groups = {{"discover", "发现"}, {"mine", "我的"}, {"live", "直播"}, {"system", "系统"}};
+        for (String[] g : groups) {
+            javax.swing.JCheckBox cb = new javax.swing.JCheckBox(g[1]);
+            cb.setOpaque(false);
+            cb.setForeground(U.TEXT);
+            cb.setFont(U.F);
+            cb.setSelected(Prefs.getInt("sec_" + g[0], 0) == 1);
+            cb.addActionListener(e -> {
+                Prefs.setInt("sec_" + g[0], cb.isSelected() ? 1 : 0);
+                shell.setStatus("「" + g[1] + "」分组默认" + (cb.isSelected() ? "折叠" : "展开") + "，重启生效");
+            });
+            row2.add(cb);
+        }
+        all.add(row2);
+        all.add(U.wrap("侧栏分组头本身也能点：点一下折叠该组，再点展开；最左边的小箭头把整个左侧面板收成窄条。"
+                + "播放器窗口右侧的播放列表用标题栏上的 ‹ › 角标收起。", 11, U.SUB));
+        return all;
     }
 
     private JPanel playerRow() {
@@ -266,9 +382,9 @@ class SettingsPanel extends JPanel {
 
     private JPanel aboutRow() {
         JPanel box = U.col();
-        box.add(U.wrap("BiliWatch 桌面版 2.9.212（versionCode 242）\n"
+        box.add(U.wrap("BiliWatch 桌面版 2.9.213（versionCode 243）\n演"
                 + "与手机端共用同一套核心：Net（WBI 签名、Cookie、设备指纹）、BiliApi（全部接口）、Models。\n"
-                + "界面为 Swing 重写，不依赖 Android 运行时，Windows 10+ 与 Debian 12+ 都能跑。\n"
+                + "界面为 Swing 重写；播放器用 mpv 内核，可当系统音乐/视频播放器用。\n"
                 + "非官方客户端，仅使用账号自己的 Cookie 与公开接口。", 12, U.SUB));
         return box;
     }
