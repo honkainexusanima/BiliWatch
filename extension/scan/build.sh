@@ -2,8 +2,8 @@
 set -e
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 EXT=$ROOT/extension/scan
-SDK=${SDK:-$ROOT/../.build/sdk}
-JDK=${JDK:-$ROOT/../.build/jdk-17.0.21.1+2}
+SDK=${SDK:-/home/user/Doubao/chats/38455948808671234/.build/sdk}
+JDK=${JDK:-/home/user/Doubao/chats/38455948808671234/.build/jdk-17.0.21.1+2}
 BT=$SDK/build-tools/33.0.2
 AJ=$SDK/platforms/android-33/android.jar
 export JAVA_HOME=$JDK

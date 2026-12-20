@@ -44,6 +44,7 @@ final class SessionClient {
         return s;
     }
 
+    /** 把账号写进主应用；返回主应用给的提示文本，失败时抛出。 */
     static String importAccount(Context c, String accountJson) throws Exception {
         Bundle args = new Bundle();
         args.putString("account", accountJson);

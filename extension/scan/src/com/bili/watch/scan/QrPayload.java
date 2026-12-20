@@ -10,7 +10,10 @@ import java.util.zip.GZIPOutputStream;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-/** 设备间登录码协议：BWLOGIN1:时间戳:base64url(gzip(账号JSON)):签名。 */
+/**
+ * 设备间登录码协议：BWLOGIN1:&lt;秒级时间戳&gt;:&lt;base64url(gzip(账号JSON))&gt;:&lt;签名&gt;
+ * 签名防篡改，时间戳限制 10 分钟内有效；账号 JSON 与主应用的 rebili.accounts 结构一致。
+ */
 final class QrPayload {
     static final String PREFIX = "BWLOGIN1";
     static final long TTL_SECONDS = 600;
@@ -24,6 +27,7 @@ final class QrPayload {
         return PREFIX + ":" + ts + ":" + body + ":" + sign(ts + ":" + body);
     }
 
+    /** 返回账号 JSON；不是本协议或校验失败时返回 null。 */
     static String decode(String raw) {
         if (raw == null) return null;
         String text = raw.trim();

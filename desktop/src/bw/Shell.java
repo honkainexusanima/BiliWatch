@@ -41,7 +41,7 @@ class Shell extends JFrame {
     private Models.User me;
 
     Shell() {
-        super("BiliWatch 桌面版 2.9.211");
+        super("BiliWatch 桌面版 2.9.212");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(1040, 700));
         setSize(1280, 820);
@@ -65,7 +65,7 @@ class Shell extends JFrame {
         JLabel logo = U.bold("BiliWatch", 20, U.ACCENT);
         logo.setAlignmentX(LEFT_ALIGNMENT);
         inner.add(logo);
-        JLabel ver = U.label("桌面版 2.9.211", 11, U.SUB);
+        JLabel ver = U.label("桌面版 2.9.212", 11, U.SUB);
         ver.setAlignmentX(LEFT_ALIGNMENT);
         inner.add(ver);
         inner.add(Box.createVerticalStrut(10));
