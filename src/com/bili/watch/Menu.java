@@ -14,10 +14,10 @@ final class Menu {
 
     /** 默认顺序：发现 → 内容 → 我的 → 工具。 */
     static final String[] DEFAULT = {
-            "popular", "channel", "explore", "weekly", "bangumiindex", "articlerank", "creator", "medals", "dashboard", "youtube", "manga", "show", "search", "rank", "livearea",
+            "popular", "channel", "explore", "weekly", "bangumiindex", "articlerank", "creator", "medals", "youtube", "manga", "show", "search", "rank", "livearea",
             "dynamics", "followtags", "precious", "message",
             "follow", "fans", "history", "watchlater", "favfolders", "bangumi",
-            "space", "black", "queue", "accounts", "browser", "settings", "about",
+            "space", "black", "queue", "browser", "settings",
             "profile"
     };
 
@@ -39,7 +39,6 @@ final class Menu {
             case "youtube": return "YouTube";
             case "manga": return "漫画";
             case "show": return "会员购";
-            case "dashboard": return "数据看板";
             case "search": return "搜索";
             case "rank": return "排行榜";
             case "livearea": return "直播";
@@ -57,10 +56,8 @@ final class Menu {
             case "cache": return "缓存清理";
             case "black": return "黑名单";
             case "queue": return "播放队列";
-            case "accounts": return "账号";
             case "browser": return "浏览器";
             case "settings": return "设置";
-            case "about": return "关于";
             case "profile": return "资料";
             default: return "";
         }
@@ -80,7 +77,6 @@ final class Menu {
             case "youtube": return "video";
             case "manga": return "picture";
             case "show": return "gift";
-            case "dashboard": return "chart";
             case "search": return "search";
             case "rank": return "sliders";
             case "livearea": return "signal";
@@ -98,10 +94,8 @@ final class Menu {
             case "cache": return "download";
             case "black": return "ban";
             case "queue": return "queue";
-            case "accounts": return "card";
             case "browser": return "globe";
             case "settings": return "gear";
-            case "about": return "info";
             case "profile": return "idcard";
             default: return "?";
         }
@@ -142,9 +136,6 @@ final class Menu {
                 break;
             case "show":
                 a.startActivity(ShowActivity.intent(a));
-                break;
-            case "dashboard":
-                a.startActivity(DashboardActivity.intent(a));
                 break;
             case "search":
                 a.startActivity(new Intent(a, SearchActivity.class));
@@ -197,17 +188,11 @@ final class Menu {
             case "queue":
                 a.startActivity(new Intent(a, QueueActivity.class));
                 break;
-            case "accounts":
-                a.startActivity(new Intent(a, AccountsActivity.class));
-                break;
             case "browser":
                 BrowserActivity.ask(a);
                 break;
             case "settings":
                 a.startActivity(new Intent(a, SettingsActivity.class));
-                break;
-            case "about":
-                a.startActivity(AboutActivity.intent(a));
                 break;
             case "profile":
                 a.startActivity(EditProfileActivity.intent(a));

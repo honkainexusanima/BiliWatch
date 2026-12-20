@@ -19,6 +19,7 @@ public class ExploreActivity extends Activity {
     }
 
     private static final String[][] ITEMS = {
+            {"数据看板", "等级、硬币、粉丝、分享", "chart", "dash"},
             {"番剧影视榜", "番剧/国创/电影/纪录片/电视剧", "crown", "pgrank"},
             {"追番日历", "今明两天更新表", "calendar", "timeline"},
             {"硬币记录", "赚了多少、投了多少", "coin", "coin"},
@@ -96,6 +97,9 @@ public class ExploreActivity extends Activity {
 
     private void open(String key) {
         switch (key) {
+            case "dash":
+                startActivity(DashboardActivity.intent(this));
+                break;
             case "pgrank":
                 startActivity(PgRankActivity.intent(this));
                 break;

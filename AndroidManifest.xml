@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bili.watch"
-    android:versionCode="238"
-    android:versionName="2.9.208">
+    android:versionCode="239"
+    android:versionName="2.9.209">
 
     <permission
         android:name="com.bili.watch.READ_SESSION"
@@ -228,6 +228,7 @@
 
 
         <activity android:name=".FeedActivity" />
+        <activity android:name=".FollowTagsActivity" />
         <activity android:name=".DockLayoutActivity" />
         <activity android:name=".SettingsActivity" />
         <activity android:name=".CheckinActivity" />
