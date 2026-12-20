@@ -15,8 +15,9 @@ import java.util.List;
 
 /** 直播：关注 / 推荐 / 各分区一张页，顶部横滑切换，右侧切人气/最新。 */
 public class LiveAreaActivity extends Activity {
-    private static final String[] NAMES = {"关注", "推荐", "网游", "手游", "单机", "娱乐", "电台", "虚拟", "生活"};
-    private static final int[] PIDS = {-1, 0, 1, 2, 3, 4, 5, 6, 9};
+    private static final String[] NAMES = {"预约", "关注", "推荐", "网游", "手游", "单机", "娱乐", "电台", "虚拟", "生活"};
+    /** -2 = 本地预约列表，-1 = 关注，其余为分区 id。 */
+    private static final int[] PIDS = {-2, -1, 0, 1, 2, 3, 4, 5, 6, 9};
 
     private int picked = 0;
     private String sort = "online";
@@ -43,6 +44,12 @@ public class LiveAreaActivity extends Activity {
         Ui.applyMetrics(this);
         setContentView(build());
         load(1);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (PIDS.length > 0 && picked < PIDS.length && PIDS[picked] == -2) renderReserved();
     }
 
     private View build() {
@@ -110,7 +117,56 @@ public class LiveAreaActivity extends Activity {
         return root;
     }
 
+    /** 本地预约列表：数据只在本机，不联网；每行可加进系统日程。 */
+    private void renderReserved() {
+        list.removeAllViews();
+        more.setText("");
+        more.setVisibility(View.GONE);
+        List<LiveReserve.Room> rooms = LiveReserve.list();
+        if (rooms.isEmpty()) {
+            list.addView(Cards.empty(this, "还没有预约的直播，进直播间点「预约」就有了"));
+            return;
+        }
+        for (final LiveReserve.Room r : rooms) {
+            LinearLayout row = Ui.row(this);
+            row.setBackground(Ui.glass(this, 14));
+            row.setPadding(Ui.dp(this, 8), Ui.dp(this, 6), Ui.dp(this, 8), Ui.dp(this, 6));
+            LinearLayout col = Ui.col(this);
+            col.addView(Ui.bold(this, Ui.ellipsis(r.title.isEmpty() ? ("房间 " + r.id) : r.title, 18),
+                    10, Ui.TEXT));
+            col.addView(Ui.text(this, (r.live ? "直播中" : "未开播") + " · 房间 " + r.id, 8,
+                    r.live ? Ui.ACCENT : Ui.SUB));
+            row.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            TextView cal = Ui.pill(this, "日程", false);
+            cal.setOnClickListener(v -> CalendarAdd.add(this, r.title, r.id, 0, 60));
+            row.addView(cal, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 24)));
+            row.setOnClickListener(v -> startActivity(LiveRoomActivity.intent(this, r.id, r.title)));
+            Ui.longPress(row, v -> {
+                Sheet.list(this, Ui.ellipsis(r.title.isEmpty() ? ("房间 " + r.id) : r.title, 14),
+                        new String[]{"进入直播间", "加入系统日程", "取消预约"}, -1, w -> {
+                            if (w == 0) startActivity(LiveRoomActivity.intent(this, r.id, r.title));
+                            else if (w == 1) CalendarAdd.add(this, r.title, r.id, 0, 60);
+                            else {
+                                LiveReserve.remove(r.id);
+                                renderReserved();
+                                Ui.toast(this, "已取消预约");
+                            }
+                        });
+                return true;
+            });
+            list.addView(row, Cards.fullWidth(this, 4));
+        }
+    }
+
     private void load(int p) {
+        if (PIDS[picked] == -2) {
+            loading = false;
+            end = true;
+            more.setVisibility(View.GONE);
+            renderReserved();
+            return;
+        }
+        more.setVisibility(View.VISIBLE);
         if (loading || end) return;
         loading = true;
         more.setText(Lang.t("加载中…"));

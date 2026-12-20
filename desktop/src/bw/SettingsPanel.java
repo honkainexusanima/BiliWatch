@@ -239,7 +239,7 @@ class SettingsPanel extends JPanel {
 
     private JPanel aboutRow() {
         JPanel box = U.col();
-        box.add(U.wrap("BiliWatch 桌面版 2.9.205（versionCode 235）\n"
+        box.add(U.wrap("BiliWatch 桌面版 2.9.206（versionCode 236）\n"
                 + "与手机端共用同一套核心：Net（WBI 签名、Cookie、设备指纹）、BiliApi（全部接口）、Models。\n"
                 + "界面为 Swing 重写，不依赖 Android 运行时，Windows 10+ 与 Debian 12+ 都能跑。\n"
                 + "非官方客户端，仅使用账号自己的 Cookie 与公开接口。", 12, U.SUB));

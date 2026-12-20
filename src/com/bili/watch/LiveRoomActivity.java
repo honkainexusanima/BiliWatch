@@ -27,6 +27,7 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
     private long anchorUid = 0;
     private boolean following = false;
     private TextView reserveChip;
+    private TextView calChip;
     private long roomId;
     private String title = "";
     private String url = "";
@@ -190,6 +191,10 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         reserveChip = Ui.pill(this, LiveReserve.has(roomId) ? "已预约" : "预约", false);
         reserveChip.setOnClickListener(v -> toggleReserve());
         ctrl.addView(reserveChip, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
+        calChip = Ui.pill(this, "日程", false);
+        calChip.setOnClickListener(v -> CalendarAdd.add(this, title, roomId, 0, 60));
+        calChip.setVisibility(LiveReserve.has(roomId) ? android.view.View.VISIBLE : android.view.View.GONE);
+        ctrl.addView(calChip, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
         FrameLayout mute = Ui.iconChip(this, "音");
         final boolean[] muted = {false};
         mute.setOnClickListener(v -> {
@@ -320,12 +325,17 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
             }
             Ui.toast(this, "已预约，开播会通知你");
+            if (CalendarAdd.available(this)) CalendarAdd.ask(this, title, roomId);
         } else if (on && !now) {
             Ui.toast(this, "已取消预约");
         }
     }
 
     private boolean notifyAllowed() {
+        return notifyEnabled();
+    }
+
+    private boolean notifyEnabled() {
         try {
             android.app.NotificationManager nm = (android.app.NotificationManager)
                     getSystemService(NOTIFICATION_SERVICE);
@@ -340,6 +350,7 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         boolean on = LiveReserve.has(roomId);
         reserveChip.setText(on ? "已预约" : "预约");
         Ui.pillSet(reserveChip, on);
+        if (calChip != null) calChip.setVisibility(on ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     /** 查看并参与当前直播间的天选时刻。 */
