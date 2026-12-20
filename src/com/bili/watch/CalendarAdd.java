@@ -54,10 +54,37 @@ public final class CalendarAdd {
 
     /** 直接问一句再进日历：预约成功后调用。 */
     public static void ask(Activity a, String title, long roomId) {
+        ask(a, title, roomId, 0);
+    }
+
+    /** 已经知道开播时间时用这个，问句里会带上具体时间。 */
+    public static void ask(Activity a, String title, long roomId, long startMs) {
+        String when = startMs > 0 ? "开播时间 " + LiveTime.label(startMs) : "没查到开播时间，按当前时间预填";
         Sheet.confirm(a, "加进系统日程？",
                 "直播：" + (title == null || title.isEmpty() ? ("房间 " + roomId) : title)
-                        + "\n\n会打开系统日历并预填时间，进场后还能改时间与提醒。",
-                "加日程", () -> add(a, title, roomId, 0, 60));
+                        + "\n\n" + when + "\n会打开系统日历并预填，进场后还能改时间与提醒。",
+                "加日程", () -> add(a, title, roomId, startMs, 60));
+    }
+
+    /** 先联网查开播时间，再进日历；查不到就用当前时间。 */
+    public static void addResolved(Activity a, String title, long roomId, int minutes) {
+        Ui.toast(a, "正在查开播时间…");
+        Ui.bg(() -> {
+            long t = 0;
+            String src = "";
+            try {
+                LiveTime.Info info = LiveTime.resolve(roomId);
+                t = info.start;
+                src = info.source;
+            } catch (Throwable ignored) {
+            }
+            final long start = t;
+            final String from = src;
+            Ui.ui(() -> {
+                if (start > 0) Ui.toast(a, "开播时间 " + LiveTime.label(start) + "（" + from + "）");
+                add(a, title, roomId, start, minutes);
+            });
+        });
     }
 
     /** 设备上是否存在能新建日程的应用（部分精简 ROM 没有日历）。 */

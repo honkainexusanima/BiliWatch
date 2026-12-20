@@ -192,7 +192,7 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         reserveChip.setOnClickListener(v -> toggleReserve());
         ctrl.addView(reserveChip, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
         calChip = Ui.pill(this, "日程", false);
-        calChip.setOnClickListener(v -> CalendarAdd.add(this, title, roomId, 0, 60));
+        calChip.setOnClickListener(v -> CalendarAdd.addResolved(this, title, roomId, 60));
         calChip.setVisibility(LiveReserve.has(roomId) ? android.view.View.VISIBLE : android.view.View.GONE);
         ctrl.addView(calChip, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
         FrameLayout mute = Ui.iconChip(this, "音");
@@ -325,7 +325,18 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
                 requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1);
             }
             Ui.toast(this, "已预约，开播会通知你");
-            if (CalendarAdd.available(this)) CalendarAdd.ask(this, title, roomId);
+            if (CalendarAdd.available(this)) {
+                Ui.bg(() -> {
+                    long t = 0;
+                    try {
+                        t = LiveTime.resolve(roomId).start;
+                        LiveReserve.setStart(roomId, t);
+                    } catch (Throwable ignored) {
+                    }
+                    final long start = t;
+                    Ui.ui(() -> CalendarAdd.ask(this, title, roomId, start));
+                });
+            }
         } else if (on && !now) {
             Ui.toast(this, "已取消预约");
         }

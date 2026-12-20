@@ -33,6 +33,8 @@ public final class LiveReserve {
         public String title = "";
         public boolean live;
         public long ts;
+        /** 开播时间（毫秒），0 = 还没查到。 */
+        public long start;
     }
 
     private static JSONObject load() {
@@ -64,6 +66,7 @@ public final class LiveReserve {
             r.title = o.optString("t", "");
             r.live = o.optBoolean("live", false);
             r.ts = o.optLong("ts", 0);
+            r.start = o.optLong("s", 0);
             out.add(r);
         }
         return out;
@@ -94,6 +97,20 @@ public final class LiveReserve {
         }
         save(all);
         if (count() > 0) start(App.get());
+    }
+
+    /** 记住查到的开播时间，列表和日历都用它。 */
+    public static void setStart(long roomId, long startMs) {
+        if (startMs <= 0) return;
+        JSONObject all = load();
+        JSONObject o = all.optJSONObject(String.valueOf(roomId));
+        if (o == null) return;
+        try {
+            o.put("s", startMs);
+            all.put(String.valueOf(roomId), o);
+            save(all);
+        } catch (Throwable ignored) {
+        }
     }
 
     public static void remove(long roomId) {

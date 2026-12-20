@@ -134,18 +134,25 @@ public class LiveAreaActivity extends Activity {
             LinearLayout col = Ui.col(this);
             col.addView(Ui.bold(this, Ui.ellipsis(r.title.isEmpty() ? ("房间 " + r.id) : r.title, 18),
                     10, Ui.TEXT));
-            col.addView(Ui.text(this, (r.live ? "直播中" : "未开播") + " · 房间 " + r.id, 8,
+            String when = r.start > 0 ? (" · " + LiveTime.label(r.start) + " 开播") : "";
+            col.addView(Ui.text(this, (r.live ? "直播中" : "未开播") + " · 房间 " + r.id + when, 8,
                     r.live ? Ui.ACCENT : Ui.SUB));
             row.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             TextView cal = Ui.pill(this, "日程", false);
-            cal.setOnClickListener(v -> CalendarAdd.add(this, r.title, r.id, 0, 60));
+            cal.setOnClickListener(v -> {
+                if (r.start > 0) CalendarAdd.add(this, r.title, r.id, r.start, 60);
+                else CalendarAdd.addResolved(this, r.title, r.id, 60);
+            });
             row.addView(cal, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 24)));
             row.setOnClickListener(v -> startActivity(LiveRoomActivity.intent(this, r.id, r.title)));
             Ui.longPress(row, v -> {
                 Sheet.list(this, Ui.ellipsis(r.title.isEmpty() ? ("房间 " + r.id) : r.title, 14),
                         new String[]{"进入直播间", "加入系统日程", "取消预约"}, -1, w -> {
                             if (w == 0) startActivity(LiveRoomActivity.intent(this, r.id, r.title));
-                            else if (w == 1) CalendarAdd.add(this, r.title, r.id, 0, 60);
+                            else if (w == 1) {
+                                if (r.start > 0) CalendarAdd.add(this, r.title, r.id, r.start, 60);
+                                else CalendarAdd.addResolved(this, r.title, r.id, 60);
+                            }
                             else {
                                 LiveReserve.remove(r.id);
                                 renderReserved();
@@ -156,6 +163,29 @@ public class LiveAreaActivity extends Activity {
             });
             list.addView(row, Cards.fullWidth(this, 4));
         }
+        fillStartTimes(rooms);
+    }
+
+    /** 后台把还不知道开播时间的预约补上（最多 6 个，避免一次打太多请求）。 */
+    private void fillStartTimes(final java.util.List<LiveReserve.Room> rooms) {
+        final java.util.List<LiveReserve.Room> todo = new java.util.ArrayList<>();
+        for (LiveReserve.Room r : rooms) if (r.start <= 0 && !r.live) todo.add(r);
+        if (todo.isEmpty()) return;
+        Ui.bg(() -> {
+            boolean changed = false;
+            for (int i = 0; i < todo.size() && i < 6; i++) {
+                LiveReserve.Room r = todo.get(i);
+                try {
+                    long t = LiveTime.resolve(r.id).start;
+                    if (t > 0) {
+                        LiveReserve.setStart(r.id, t);
+                        changed = true;
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (changed) Ui.ui(this::renderReserved);
+        });
     }
 
     private void load(int p) {
