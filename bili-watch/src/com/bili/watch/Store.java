@@ -2,7 +2,10 @@ package com.bili.watch;
 
 import android.content.Context;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -22,6 +25,25 @@ public final class Store {
     public static final int TEMP_DAYS = 7;
 
     private Store() {}
+
+    /** 整文件读出（不用 java.nio.file，兼容 Android 5.0 起的低版本系统）。 */
+    public static byte[] read(File f) throws IOException {
+        if (f == null) throw new IOException("文件无效");
+        long len = f.length();
+        ByteArrayOutputStream out = new ByteArrayOutputStream(len > 0 && len < (1 << 26) ? (int) len : 8192);
+        FileInputStream in = new FileInputStream(f);
+        try {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        } finally {
+            try {
+                in.close();
+            } catch (Throwable ignored) {
+            }
+        }
+        return out.toByteArray();
+    }
 
     /** 启动时后台整理一次，不阻塞首屏。 */
     public static void boot(Context c) {

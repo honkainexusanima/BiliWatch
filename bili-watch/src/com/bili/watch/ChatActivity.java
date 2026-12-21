@@ -113,7 +113,7 @@ public class ChatActivity extends Activity {
                     list.addView(Cards.empty(this, "还没聊过"));
                     return;
                 }
-                msgs.sort(Comparator.comparingLong(a -> a.ts));
+                java.util.Collections.sort(msgs, (a, b) -> Long.compare(a.ts, b.ts));
                 for (Models.Msg m : msgs) addBubble(m);
                 scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
             });

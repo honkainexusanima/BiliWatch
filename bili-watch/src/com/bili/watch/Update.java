@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
 import android.text.method.ScrollingMovementMethod;
 import android.view.Gravity;
@@ -94,6 +95,19 @@ public final class Update {
                 info.notes = o.optString("notes", "");
                 info.size = o.optLong("size", 0);
                 info.sha = o.optString("sha256", "");
+                // 低安卓版本（< 7.0）用 minSdk 21 的兼容包，避免下载到装不上的常规包
+                if (Build.VERSION.SDK_INT < 24) {
+                    String lg = o.optString("apkLiteUrlGithub", o.optString("apkLiteUrl", ""));
+                    String ld = o.optString("apkLiteUrlDoubao", o.optString("apkLiteUrl", ""));
+                    if (!lg.isEmpty() || !ld.isEmpty()) {
+                        if (!lg.isEmpty()) info.github = lg;
+                        if (!ld.isEmpty()) info.doubao = ld;
+                        long ls = o.optLong("sizeLite", 0);
+                        String lh = o.optString("sha256Lite", "");
+                        if (ls > 0) info.size = ls;
+                        if (!lh.isEmpty()) info.sha = lh;
+                    }
+                }
                 if (info.code <= 0 || info.name.isEmpty()
                         || (info.github.isEmpty() && info.doubao.isEmpty())) {
                     throw new Exception("更新清单字段不完整");

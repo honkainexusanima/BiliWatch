@@ -3268,7 +3268,7 @@ public final class BiliApi {
             // 离线缓存：字幕正文已存成本地 JSON
             String path = url.startsWith("file:") ? url.replaceFirst("file://", "").replaceFirst("file:", "") : url;
             java.io.File f = new java.io.File(path);
-            byte[] raw = java.nio.file.Files.readAllBytes(f.toPath());
+            byte[] raw = Store.read(f);
             try {
                 d = new JSONObject(new String(raw, java.nio.charset.Charset.forName("UTF-8")));
             } catch (Throwable t) {

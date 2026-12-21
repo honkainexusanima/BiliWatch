@@ -3165,7 +3165,7 @@ public class PlayerActivity extends Activity {
     }
 
     private static String readText(File f) throws IOException {
-        byte[] raw = java.nio.file.Files.readAllBytes(f.toPath());
+        byte[] raw = Store.read(f);
         return new String(raw, java.nio.charset.Charset.forName("UTF-8"));
     }
 
