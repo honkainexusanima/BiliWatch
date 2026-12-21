@@ -203,7 +203,42 @@ public class TvActivity extends Activity {
 
         TextView play = Ui.iconText(this, "play", "", 12f, Ui.ACCENT);
         r.addView(play, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+        // 右侧小录制键：不进播放器直接把这个频道录下来（用第一个源）
+        TextView rec = Ui.text(this, "●", 13f, Ui.RED);
+        rec.setGravity(Gravity.CENTER);
+        rec.setOnClickListener(v -> record(ch));
+        r.addView(rec, new LinearLayout.LayoutParams(Ui.dp(this, 20), Ui.dp(this, 20)));
         return r;
+    }
+
+    /** 直接从列表录一个频道，录完的通知栏能停，成品在「本地文件 → 录制」。 */
+    private void record(MediaData.Channel ch) {
+        if (Recorder.running()) {
+            Recorder.stop();
+            Ui.toast(this, "正在收尾上一段，稍后再录");
+            return;
+        }
+        String u = ch.urls.isEmpty() ? "" : ch.urls.get(0);
+        if (u.isEmpty()) {
+            Ui.toast(this, "这个频道没有可用源");
+            return;
+        }
+        Ui.toast(this, "开始录台：" + ch.name);
+        Recorder.start(this, u, "", ch.name, new Recorder.Cb() {
+            @Override
+            public void tick(long bytes, int sec) {
+            }
+
+            @Override
+            public void done(java.io.File f, long bytes) {
+                Ui.toast(TvActivity.this, "已保存 " + f.getName());
+            }
+
+            @Override
+            public void fail(String msg) {
+                Ui.toast(TvActivity.this, "录制失败：" + (msg == null ? "未知原因" : msg));
+            }
+        });
     }
 
     private void play(MediaData.Channel ch, int idx) {

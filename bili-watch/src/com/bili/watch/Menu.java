@@ -17,7 +17,7 @@ final class Menu {
             "popular", "channel", "explore", "weekly", "bangumiindex", "articlerank", "creator", "medals", "youtube", "manga", "show", "search", "rank", "livearea",
             "dynamics", "followtags", "precious", "message",
             "follow", "fans", "history", "watchlater", "favfolders", "bangumi",
-            "space", "black", "queue", "media", "browser", "settings",
+            "space", "black", "queue", "files", "media", "browser", "settings",
             "profile"
     };
 
@@ -54,6 +54,7 @@ final class Menu {
             case "bangumi": return "追番追剧";
             case "space": return "我的空间";
             case "cache": return "缓存清理";
+            case "files": return "本地文件";
             case "black": return "黑名单";
             case "queue": return "播放队列";
             case "media": return "媒体";
@@ -93,6 +94,7 @@ final class Menu {
             case "bangumi": return "heart";
             case "space": return "home";
             case "cache": return "download";
+            case "files": return "layers";
             case "black": return "ban";
             case "queue": return "queue";
             case "media": return "play";
@@ -186,6 +188,9 @@ final class Menu {
                 break;
             case "black":
                 a.startActivity(BlackListActivity.intent(a));
+                break;
+            case "files":
+                a.startActivity(new Intent(a, FilesActivity.class));
                 break;
             case "queue":
                 a.startActivity(new Intent(a, QueueActivity.class));

@@ -42,6 +42,8 @@ public class PlayerActivity extends Activity {
     private boolean ytMode;
     /** 非空表示这是直播/串流模式，走系统播放器，不碰 B 站接口。 */
     private String liveUrl;
+    private String livePlaying;
+    private TextView recTv;
     private FrameLayout frame;
     private TextureView texture;
     private ImageView coverView;
@@ -802,6 +804,8 @@ public class PlayerActivity extends Activity {
         LinearLayout row = Ui.row(this);
         int step = Math.max(3, Math.min(60, Prefs.getInt("seek_step", 10)));
         String toks = Prefs.get("bar_tokens", "seek-,play,seek+,speed,quality,rotate");
+        // 直播/电台/网络流多给一个录制键；点播视频录了也没意义，就不塞
+        if (liveUrl != null && !toks.contains("rec")) toks = toks + ",rec";
         int n = 0;
         for (String raw : toks.split(",")) {
             View v = barToken(raw.trim(), step);
@@ -835,6 +839,9 @@ public class PlayerActivity extends Activity {
                     return true;
                 });
                 return qualityTv;
+            case "rec":
+                recTv = ctrl(Recorder.running() ? "停录" : "录制", v -> toggleRec());
+                return recTv;
             case "rotate": {
                 TextView r = ctrl("转屏", v -> rotate());
                 Ui.longPress(r, v -> {
@@ -854,6 +861,57 @@ public class PlayerActivity extends Activity {
                 return cell;
             }
         }
+    }
+
+    /** 录当前这路直播/电台流：直接抓流落盘，录完丢到「本地文件 → 录制」里管理。 */
+    private void toggleRec() {
+        if (Recorder.running()) {
+            Recorder.stop();
+            Ui.toast(this, "正在收尾，马上保存");
+            if (recTv != null) recTv.setText("录制");
+            return;
+        }
+        String u = livePlaying != null ? livePlaying : liveUrl;
+        if (u == null || u.isEmpty()) {
+            Ui.toast(this, "这路不是直播流，没得录");
+            return;
+        }
+        String ref = getIntent().getStringExtra("stream_referer");
+        if (ref == null) ref = "";
+        String name = title == null || title.isEmpty() ? "录制" : title;
+        Ui.toast(this, "开始录制：" + name);
+        if (recTv != null) recTv.setText("停录");
+        Recorder.start(this, u, ref, name, new Recorder.Cb() {
+            @Override
+            public void tick(long bytes, int sec) {
+                if (recTv != null && Recorder.running()) {
+                    recTv.setText(Ui.dur(sec));
+                }
+            }
+
+            @Override
+            public void done(File f, long bytes) {
+                if (recTv != null) recTv.setText("录制");
+                Ui.toast(PlayerActivity.this, "已保存 " + f.getName() + "（" + Ui.sizeText(bytes) + "）");
+                if (isFinishing()) return;
+                new AlertDialog.Builder(PlayerActivity.this)
+                        .setMessage("录好了：\n" + f.getName() + "\n" + Ui.sizeText(bytes)
+                                + "\n已放到「本地文件 → 录制」")
+                        .setPositiveButton("去看看", (d, w) -> {
+                            Intent i = new Intent(PlayerActivity.this, FilesActivity.class);
+                            i.putExtra("tab", 3);
+                            startActivity(i);
+                        })
+                        .setNegativeButton("继续播", null)
+                        .show();
+            }
+
+            @Override
+            public void fail(String msg) {
+                if (recTv != null) recTv.setText("录制");
+                Ui.toast(PlayerActivity.this, "录制失败：" + (msg == null ? "未知原因" : msg));
+            }
+        });
     }
 
     private void openDetail() {
@@ -3282,6 +3340,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void startLive(final String url, final String ref, final String[] sources, final int at) {
+        livePlaying = url;
         try {
             player = new MediaPlayer();
             player.setDataSource(this, android.net.Uri.parse(url),

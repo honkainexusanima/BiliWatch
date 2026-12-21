@@ -204,6 +204,31 @@ public class RadioActivity extends Activity {
         r.addView(play, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
         r.setOnClickListener(v -> startActivity(PlayerActivity.streamIntent(
                 this, s.url, s.name, referer(s.url))));
+        // 长按：不进播放器直接录这段电台（保存到 本地文件 → 录制）
+        Ui.longPress(r, v -> {
+            if (Recorder.running()) {
+                Recorder.stop();
+                Ui.toast(this, "已在收尾上一段，稍后再录");
+                return true;
+            }
+            Ui.toast(this, "开始录音：" + s.name);
+            Recorder.start(this, s.url, referer(s.url), s.name, new Recorder.Cb() {
+                @Override
+                public void tick(long bytes, int sec) {
+                }
+
+                @Override
+                public void done(java.io.File f, long bytes) {
+                    Ui.toast(RadioActivity.this, "已保存 " + f.getName());
+                }
+
+                @Override
+                public void fail(String msg) {
+                    Ui.toast(RadioActivity.this, "录音失败：" + (msg == null ? "未知原因" : msg));
+                }
+            });
+            return true;
+        });
         return r;
     }
 
