@@ -87,7 +87,7 @@ public class MusicActivity extends Activity {
         find.addView(go, glp);
         body.addView(find, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 28)));
 
-        status = Ui.text(this, "输入歌名搜索；点结果直接放", 8f, Ui.SUB);
+        status = Ui.text(this, "搜歌；点播放，长按看歌词/歌手/下载", 8f, Ui.SUB);
         status.setSingleLine(true);
         status.setEllipsize(android.text.TextUtils.TruncateAt.END);
         status.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 2));
@@ -169,6 +169,11 @@ public class MusicActivity extends Activity {
             TextView pl = Ui.iconText(this, "play", "", 12f, Ui.ACCENT);
             r.addView(pl, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
             r.setOnClickListener(v -> play(idx));
+            // 长按看歌词 / 歌手 / 下载
+            Ui.longPress(r, v -> {
+                startActivity(MusicDetailActivity.intent(MusicActivity.this, s));
+                return true;
+            });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             if (i > 0) lp.topMargin = Ui.dp(this, 3);

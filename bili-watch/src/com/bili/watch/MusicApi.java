@@ -22,6 +22,18 @@ public final class MusicApi {
         public String id = "";     // 网易 id / QQ songmid / 酷狗 hash
         public String album = "";
         public int source = NETEASE;
+        public String artistId = "";   // 网易歌手 id / QQ 歌手 mid / 酷狗 hash
+        public String numId = "";      // QQ 数字 id（聚合接口按它取流）
+        public String cover = "";
+        public int dur = 0;            // 秒
+    }
+
+    /** 歌手卡片：名字、头像、简介、热门歌。 */
+    public static final class Artist {
+        public String name = "";
+        public String pic = "";
+        public String desc = "";
+        public List<Song> songs = new ArrayList<>();
     }
 
     private MusicApi() {
@@ -70,6 +82,23 @@ public final class MusicApi {
                 sb.append(a.optString("name", ""));
             }
             s.artist = sb.toString();
+            if (as != null && as.length() > 0) {
+                JSONObject a0 = as.optJSONObject(0);
+                if (a0 != null) s.artistId = String.valueOf(a0.optLong("id", 0));
+            }
+            s.dur = o.optInt("dt", 0) / 1000;
+            JSONObject al0 = o.optJSONObject("al");
+            if (al0 == null) al0 = o.optJSONObject("album");
+            if (al0 != null) {
+                s.cover = al0.optString("picUrl", "");
+                if (s.artistId.isEmpty() || "0".equals(s.artistId)) {
+                    JSONArray aa = al0.optJSONArray("artists");
+                    if (aa != null && aa.length() > 0) {
+                        JSONObject a0 = aa.optJSONObject(0);
+                        if (a0 != null) s.artistId = String.valueOf(a0.optLong("id", 0));
+                    }
+                }
+            }
             JSONObject al = o.optJSONObject("al");
             if (al == null) al = o.optJSONObject("album");
             if (al != null) s.album = al.optString("name", "");
@@ -78,27 +107,67 @@ public final class MusicApi {
         return out;
     }
 
-    /** QQ 音乐：smartbox 联想接口免登录返回 songmid，够表用。 */
+    /** QQ 音乐：先用聚合接口（给 mid + 数字 id + 歌手 mid + 封面），失败退回 smartbox。 */
     private static List<Song> searchQq(String q) throws IOException {
-        String u = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?key=" + Net.enc(q)
-                + "&format=json&g_tk=5381&loginUin=0&hostUin=0&inCharset=utf8&outCharset=utf-8"
-                + "&notice=0&platform=yqq.json&needNewCode=0";
-        JSONObject r = Net.get(u, h("https://y.qq.com/"));
-        JSONObject d = r.optJSONObject("data");
-        JSONObject song = d == null ? null : d.optJSONObject("song");
-        JSONArray arr = song == null ? null : song.optJSONArray("itemlist");
         List<Song> out = new ArrayList<>();
-        for (int i = 0; arr != null && i < arr.length() && out.size() < 20; i++) {
-            JSONObject o = arr.optJSONObject(i);
-            if (o == null) continue;
-            Song s = new Song();
-            s.source = QQ;
-            s.title = o.optString("name", "");
-            s.id = o.optString("mid", "");
-            s.artist = o.optString("singer", "");
-            if (!s.title.isEmpty() && !s.id.isEmpty()) out.add(s);
+        try {
+            String u = "https://api.vkeys.cn/v2/music/tencent?word=" + Net.enc(q) + "&num=20";
+            JSONObject r = Net.get(u, h("https://api.vkeys.cn/"));
+            JSONArray arr = r.optJSONArray("data");
+            for (int i = 0; arr != null && i < arr.length() && out.size() < 20; i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                Song s = new Song();
+                s.source = QQ;
+                s.title = o.optString("song", "");
+                s.id = o.optString("mid", "");
+                s.numId = o.optString("id", "");
+                s.artist = o.optString("singer", "");
+                s.album = o.optString("album", "");
+                s.cover = o.optString("cover", "");
+                JSONArray sl = o.optJSONArray("singer_list");
+                JSONObject s0 = sl == null ? null : sl.optJSONObject(0);
+                if (s0 != null) s.artistId = s0.optString("mid", "");
+                s.dur = durText(o.optString("interval", ""));
+                if (!s.title.isEmpty() && !s.id.isEmpty()) out.add(s);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!out.isEmpty()) return out;
+        try {
+            String u2 = "https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg?key=" + Net.enc(q)
+                    + "&format=json&g_tk=5381&loginUin=0&hostUin=0&inCharset=utf8&outCharset=utf-8"
+                    + "&notice=0&platform=yqq.json&needNewCode=0";
+            JSONObject r2 = Net.get(u2, h("https://y.qq.com/"));
+            JSONObject d2 = r2.optJSONObject("data");
+            JSONObject song2 = d2 == null ? null : d2.optJSONObject("song");
+            JSONArray arr2 = song2 == null ? null : song2.optJSONArray("itemlist");
+            for (int i = 0; arr2 != null && i < arr2.length() && out.size() < 20; i++) {
+                JSONObject o = arr2.optJSONObject(i);
+                if (o == null) continue;
+                Song s = new Song();
+                s.source = QQ;
+                s.title = o.optString("name", "");
+                s.id = o.optString("mid", "");
+                s.artist = o.optString("singer", "");
+                if (!s.title.isEmpty() && !s.id.isEmpty()) out.add(s);
+            }
+        } catch (Throwable ignored) {
         }
         return out;
+    }
+
+    /** "3分43秒" → 223 */
+    private static int durText(String t) {
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("(\\d+)分(\\d+)秒").matcher(t == null ? "" : t);
+            if (m.find()) return Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
+            m = java.util.regex.Pattern.compile("^(\\d+):(\\d+)$").matcher(t == null ? "" : t);
+            if (m.find()) return Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
+        } catch (Throwable ignored) {
+        }
+        return 0;
     }
 
     /** 酷狗：song_search_v2 返回 FileHash。 */
@@ -119,6 +188,8 @@ public final class MusicApi {
             s.artist = o.optString("SingerName", "");
             s.album = o.optString("AlbumName", "");
             s.id = o.optString("FileHash", o.optString("HQFileHash", ""));
+            s.dur = o.optInt("Duration", 0);
+            s.cover = o.optString("Image", "");
             if (!s.title.isEmpty() && !s.id.isEmpty()) out.add(s);
         }
         return out;
@@ -138,11 +209,73 @@ public final class MusicApi {
         } catch (Throwable ignored) {
         }
         try {
+            String u = vkeysUrl(s);
+            if (u != null && !u.isEmpty()) return new String[]{u, "聚合源直链"};
+        } catch (Throwable ignored) {
+        }
+        try {
+            String u = crossDirect(s);
+            if (u != null && !u.isEmpty()) return new String[]{u, "跨平台直链"};
+        } catch (Throwable ignored) {
+        }
+        try {
             String u = fromBili(s);
             if (u != null && !u.isEmpty()) return new String[]{u, "B 站音源"};
         } catch (Throwable ignored) {
         }
         return null;
+    }
+
+    /** 聚合接口（api.vkeys.cn）按平台 id 取直链：网易/QQ 都有，酷狗没有。 */
+    private static String vkeysUrl(Song s) throws IOException {
+        String path = s.source == NETEASE ? "netease" : (s.source == QQ ? "tencent" : "");
+        String id = s.source == QQ && !s.numId.isEmpty() ? s.numId : s.id;
+        if (path.isEmpty() || id.isEmpty()) return null;
+        JSONObject r = Net.get("https://api.vkeys.cn/v2/music/" + path + "?id=" + Net.enc(id),
+                h("https://api.vkeys.cn/"));
+        JSONObject d = r.optJSONObject("data");
+        String u = d == null ? "" : d.optString("url", "");
+        if (u.isEmpty() || "null".equals(u)) return null;
+        return u.replaceFirst("^http:", "https:");
+    }
+
+    /** 跨平台兜底：拿歌名+歌手去另外两家搜，取第一条能直接播的。 */
+    private static String crossDirect(Song s) {
+        String q = (s.title + " " + firstArtist(s.artist)).trim();
+        if (q.isEmpty()) return null;
+        for (int src : new int[]{NETEASE, QQ, KUGOU}) {
+            if (src == s.source) continue;
+            try {
+                List<Song> cand = search(q, src);
+                for (int i = 0; i < cand.size() && i < 4; i++) {
+                    Song c = cand.get(i);
+                    if (!similar(c.title, s.title)) continue;
+                    String u = direct(c);
+                    if (u != null && !u.isEmpty()) {
+                        crossFrom = sourceName(src) + " · " + c.title;
+                        return u;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    /** 跨平台兜底命中的那首，界面上标一下来源。 */
+    public static String crossFrom = "";
+
+    private static boolean similar(String a, String b) {
+        String x = a == null ? "" : a.replaceAll("[\\s\\(\\)（）\\-—·]", "");
+        String y = b == null ? "" : b.replaceAll("[\\s\\(\\)（）\\-—·]", "");
+        if (x.isEmpty() || y.isEmpty()) return false;
+        return x.contains(y) || y.contains(x);
+    }
+
+    private static String firstArtist(String a) {
+        if (a == null) return "";
+        int i = a.indexOf('/');
+        return i > 0 ? a.substring(0, i) : a;
     }
 
     private static String direct(Song s) throws IOException {
@@ -244,6 +377,207 @@ public final class MusicApi {
                     || ct.contains("mpeg") || ct.contains("mp4");
         } catch (Throwable t) {
             return false;
+        }
+    }
+
+
+    /* ---------------- 歌词 ---------------- */
+
+    /** 取 LRC 文本；本平台没有就按「歌名 歌手」去别家找。 */
+    public static String lyric(Song s) {
+        if (s == null) return "";
+        String t = "";
+        try {
+            t = ownLyric(s);
+        } catch (Throwable ignored) {
+        }
+        if (!t.trim().isEmpty()) return t;
+        String q = (s.title + " " + firstArtist(s.artist)).trim();
+        for (int src : new int[]{NETEASE, QQ, KUGOU}) {
+            if (src == s.source) continue;
+            try {
+                List<Song> cand = search(q, src);
+                for (int i = 0; i < cand.size() && i < 3; i++) {
+                    if (!similar(cand.get(i).title, s.title)) continue;
+                    String l = ownLyric(cand.get(i));
+                    if (!l.trim().isEmpty()) return l;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return "";
+    }
+
+    private static String ownLyric(Song s) throws IOException {
+        if (s.source == NETEASE) {
+            JSONObject r = Net.get("https://music.163.com/api/song/lyric?id=" + Net.enc(s.id)
+                    + "&lv=1&kv=1&tv=-1", h("https://music.163.com/"));
+            JSONObject lrc = r.optJSONObject("lrc");
+            return lrc == null ? "" : lrc.optString("lyric", "");
+        }
+        if (s.source == QQ) {
+            String u = "https://c.y.qq.com/lyric/fcgi-bin/fcg_query_lyric_new.fcg?songmid="
+                    + Net.enc(s.id) + "&format=json&nobase64=1&g_tk=5381";
+            JSONObject r = Net.get(u, h("https://y.qq.com/portal/player.html"));
+            String l = r.optString("lyric", "");
+            // 接口偶尔仍给 base64
+            if (!l.contains("[") && l.length() > 24 && l.matches("[A-Za-z0-9+/=\\s]+")) {
+                try {
+                    l = new String(android.util.Base64.decode(l, android.util.Base64.DEFAULT), "UTF-8");
+                } catch (Throwable ignored) {
+                }
+            }
+            return l.replace("&#58;", ":").replace("&#10;", "\n").replace("&apos;", "'");
+        }
+        // 酷狗：先按 hash 找歌词 id，再下载
+        String dur = s.dur > 0 ? String.valueOf(s.dur) : "";
+        String u = "https://krcs.kugou.com/search?ver=1&man=yes&client=mobi&keyword=&duration="
+                + Net.enc(dur) + "&hash=" + Net.enc(s.id);
+        JSONObject r = Net.get(u, h("https://www.kugou.com/"));
+        JSONArray cands = r.optJSONArray("candidates");
+        JSONObject c0 = cands == null ? null : cands.optJSONObject(0);
+        if (c0 == null) return "";
+        String id = c0.optString("id", "");
+        String key = c0.optString("accesskey", "");
+        if (id.isEmpty() || key.isEmpty()) return "";
+        JSONObject d = Net.get("https://lyrics.kugou.com/download?ver=1&client=pc&id="
+                + Net.enc(id) + "&accesskey=" + Net.enc(key) + "&fmt=lrc&charset=utf8",
+                h("https://www.kugou.com/"));
+        String b64 = d.optString("content", "");
+        if (b64.isEmpty()) return "";
+        String txt = new String(android.util.Base64.decode(b64, android.util.Base64.DEFAULT), "UTF-8");
+        return txt.replace("\r\n", "\n").replace("\r", "\n");
+    }
+
+    /* ---------------- 歌手 ---------------- */
+
+    public static Artist artist(Song s) {
+        Artist a = new Artist();
+        if (s == null) return a;
+        a.name = firstArtist(s.artist);
+        try {
+            if (s.source == NETEASE) {
+                String id = s.artistId;
+                if (id == null || id.isEmpty() || "0".equals(id)) id = neteaseArtistId(a.name);
+                if (!id.isEmpty()) {
+                    JSONObject r = loose("https://music.163.com/api/artist/" + Net.enc(id),
+                            h("https://music.163.com/"));
+                    JSONObject ar = r.optJSONObject("artist");
+                    if (ar != null) {
+                        a.name = ar.optString("name", a.name);
+                        a.pic = ar.optString("picUrl", ar.optString("img1v1Url", ""));
+                        a.desc = ar.optString("briefDesc", ar.optString("description", ""));
+                        if (a.desc.trim().isEmpty()) a.desc = neteaseDesc(id);
+                    }
+                    JSONArray hot = r.optJSONArray("hotSongs");
+                    for (int i = 0; hot != null && i < hot.length() && a.songs.size() < 20; i++) {
+                        JSONObject o = hot.optJSONObject(i);
+                        if (o == null) continue;
+                        Song c = new Song();
+                        c.source = NETEASE;
+                        c.title = o.optString("name", "");
+                        c.id = String.valueOf(o.optLong("id", 0));
+                        c.artist = a.name;
+                        c.artistId = id;
+                        c.dur = o.optInt("dt", 0) / 1000;
+                        if (!c.title.isEmpty()) a.songs.add(c);
+                    }
+                }
+            } else if (s.source == QQ) {
+                String mid = s.artistId;
+                if (mid == null || mid.isEmpty()) mid = qqSingerMid(a.name);
+                if (!mid.isEmpty()) {
+                    JSONObject req = new JSONObject();
+                    req.put("module", "music.musichallSinger.SingerInfoInter");
+                    req.put("method", "GetSingerDetail");
+                    JSONObject p = new JSONObject();
+                    p.put("singer_mids", new JSONArray().put(mid));
+                    p.put("pic", 1);
+                    req.put("param", p);
+                    JSONObject payload = new JSONObject();
+                    payload.put("req_0", req);
+                    JSONObject r = Net.get("https://u.y.qq.com/cgi-bin/musicu.fcg?data="
+                            + Net.enc(payload.toString()), h("https://y.qq.com/"));
+                    JSONObject r0 = r.optJSONObject("req_0");
+                    JSONObject d = r0 == null ? null : r0.optJSONObject("data");
+                    JSONArray list = d == null ? null : d.optJSONArray("singer_list");
+                    JSONObject o = list == null ? null : list.optJSONObject(0);
+                    JSONObject basic = o == null ? null : o.optJSONObject("basic_info");
+                    if (basic != null) a.name = basic.optString("name", a.name);
+                    JSONObject pic = o == null ? null : o.optJSONObject("pic");
+                    if (pic != null) a.pic = pic.optString("pic", "");
+                }
+            }
+            // 酷狗没有稳定的歌手接口，歌手页就用「名字 + 同歌手搜索结果」。
+            if (a.songs.isEmpty()) {
+                List<Song> got = search(a.name, s.source);
+                for (int i = 0; i < got.size() && a.songs.size() < 20; i++) {
+                    Song c = got.get(i);
+                    if (c.artist.contains(a.name) || a.name.contains(firstArtist(c.artist))) a.songs.add(c);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return a;
+    }
+
+    /** 歌手简介：/api/artist/introduction 返回 [{ti,txt}]，按小节拼。 */
+    private static String neteaseDesc(String id) {
+        try {
+            JSONObject r = loose("https://music.163.com/api/artist/introduction?id=" + Net.enc(id),
+                    h("https://music.163.com/"));
+            JSONArray arr = r.optJSONArray("introduction");
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; arr != null && i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String ti = o.optString("ti", "").trim(), tx = o.optString("txt", "").trim();
+                if (tx.isEmpty()) continue;
+                if (!ti.isEmpty()) sb.append("【").append(ti).append("】\n");
+                sb.append(tx).append("\n");
+                if (sb.length() > 1200) break;
+            }
+            return sb.toString().trim();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String neteaseArtistId(String name) {
+        try {
+            JSONObject r = Net.get("https://music.163.com/api/search/get?s=" + Net.enc(name)
+                    + "&type=100&limit=1&offset=0", h("https://music.163.com/"));
+            JSONObject res = r.optJSONObject("result");
+            JSONArray arr = res == null ? null : res.optJSONArray("artists");
+            JSONObject o = arr == null ? null : arr.optJSONObject(0);
+            return o == null ? "" : String.valueOf(o.optLong("id", 0));
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String qqSingerMid(String name) {
+        try {
+            List<Song> got = searchQq(name);
+            for (int i = 0; i < got.size(); i++) {
+                Song c = got.get(i);
+                if (c.artist.contains(name) && c.artistId != null && !c.artistId.isEmpty()) return c.artistId;
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
+    }
+
+    /** 取 JSON：网易部分接口正文后带杂字节，直接解析会失败，这里截首尾大括号。 */
+    private static JSONObject loose(String url, java.util.Map<String, String> hd) throws IOException {
+        byte[] b = Net.bytes(url, hd);
+        String t = new String(b, "UTF-8").trim();
+        int a = t.indexOf('{'), z = t.lastIndexOf('}');
+        if (a < 0 || z <= a) throw new IOException("返回不是 JSON");
+        try {
+            return new JSONObject(t.substring(a, z + 1));
+        } catch (org.json.JSONException e) {
+            throw new IOException("解析失败：" + e.getMessage());
         }
     }
 

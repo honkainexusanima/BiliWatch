@@ -9,8 +9,8 @@
  */
 (function(){
   if(window.WatchMusic)return;
-  var CSS="/* 在线音乐模块样式 —— 抽取自《英汉手表词典》 */\n.mu{position:fixed;top:0;left:0;right:0;bottom:0;z-index:55;background:#f5f2ea;display:none;flex-direction:column}\n\nbody.dark .mu{background:#0d1211}\n\nbody.muopen .mu{display:flex}\n\n.muhead{position:relative;height:44px;flex:none;border-bottom:1px solid #e2dccd}\n\nbody.dark .muhead{border-bottom-color:#26302b}\n\n.muback{position:absolute;left:0;top:0;width:44px;height:44px;border:0;background:none;color:#1f5c4d;font-size:22px;line-height:44px}\n\nbody.dark .muback{color:#8fc9b4}\n\n.muttl{height:44px;line-height:44px;text-align:center;font-size:15px;font-weight:600;color:#1c2a25}\n\nbody.dark .muttl{color:#e8f0ea}\n\n.muadd{position:absolute;right:5px;top:6px;height:32px;padding:0 9px;border:1px solid #d8dfd8;border-radius:8px;background:#fffdf8;color:#3f4a45;font-size:12px}\n\nbody.dark .muadd{background:#141d1a;color:#dfe9e2;border-color:#2c3833}\n\n.mufind{flex:none;padding:6px}\n\n.mutabs{display:flex;gap:4px}\n\n.mutabs button{flex:1;height:30px;border:1px solid #dfe3dc;border-radius:8px;background:#fffdf8;color:#5b6660;font-size:11px;padding:0}\n\nbody.dark .mutabs button{background:#141d1a;color:#a9b8ae;border-color:#2c3833}\n\n.mutabs button.on{background:#1f5c4d;border-color:#1f5c4d;color:#fff}\n\n.murow{display:flex;gap:5px;margin-top:5px}\n\n.murow input{flex:1;min-width:0;height:38px;box-sizing:border-box;border:1px solid #dfe3dc;border-radius:9px;background:#fff;color:#1c2a25;font-size:14px;padding:0 8px;outline:none}\n\nbody.dark .murow input{background:#141d1a;color:#dfe9e2;border-color:#2c3833}\n\n.murow button{width:60px;height:38px;border:0;border-radius:9px;background:#1f5c4d;color:#fff;font-size:13px}\n\n.mutip{height:16px;line-height:16px;margin-top:3px;font-size:10px;color:#7d8b82;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}\n\n.mulist{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 6px 4px}\n\n.muempty{text-align:center;font-size:11px;color:#8a938c;padding:26px 10px;line-height:1.7}\n\n.muit{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #efe8d8;background:#fffdf8;color:#1c2a25;border-radius:8px;margin-bottom:4px;padding:5px 8px;min-height:44px;box-sizing:border-box}\n\nbody.dark .muit{background:#141d1a;color:#e8f0ea;border-bottom-color:#26302b}\n\n.muit.on{background:#e6efe8}\n\nbody.dark .muit.on{background:#1d2c25}\n\n.mun{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n\n.mua{display:block;font-size:10px;color:#7d8b82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n\n.muplay{flex:none;height:66px;border-top:1px solid #e2dccd;background:#fffdf8;padding:4px 6px;box-sizing:border-box}\n\nbody.dark .muplay{background:#141b18;border-top-color:#26302b}\n\n.munow{height:18px;line-height:18px;font-size:10px;color:#5b6660;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n\nbody.dark .munow{color:#a9b8ae}\n\n.muctl{display:flex;gap:4px;margin-top:2px}\n\n.muctl button{flex:1;height:38px;border:0;border-radius:8px;background:#eef3ef;color:#254239;font-size:13px}\n\n.muctl button#muPlay{background:#1f5c4d;color:#fff;font-size:15px}\n\nbody.dark .muctl button{background:#1b2722;color:#dfe9e2}\n\nbody.dark .muctl button#muPlay{background:#2c6a58;color:#fff}";
-  var HTML="<section class=\"mu\" id=\"mu\">\n <div class=\"muhead\"><button class=\"muback\" id=\"muBack\" aria-label=\"返回\">‹</button><div class=\"muttl\">音乐</div><button class=\"muadd\" id=\"muPick\" aria-label=\"本地音乐\">本地</button></div>\n <div class=\"mufind\">\n  <div class=\"mutabs\" id=\"muSrv\"><button data-sv=\"netease\" class=\"on\">网易云</button><button data-sv=\"tencent\">QQ音乐</button><button data-sv=\"kugou\">酷狗</button></div>\n  <div class=\"murow\"><input id=\"muQ\" type=\"text\" placeholder=\"歌名/歌手，或网易ID/QQ链接\" autocomplete=\"off\"><button id=\"muGo\">搜索</button></div>\n  <div class=\"mutip\" id=\"muTip\">搜索歌曲后点结果播放；版权受限歌曲可能失败</div>\n </div>\n <div class=\"mulist\" id=\"muList\"><div class=\"muempty\">输入歌名搜索，或在网易云歌曲页复制歌曲 ID<br>也可粘贴 MP3/M4A 音频直链</div></div>\n <div class=\"muplay\">\n  <div class=\"munow\" id=\"muNow\">未播放</div>\n  <div class=\"muctl\"><button id=\"muPrev\" aria-label=\"上一首\">‹‹</button><button id=\"muPlay\" aria-label=\"播放\">▶</button><button id=\"muNext\" aria-label=\"下一首\">››</button><button id=\"muDl\" aria-label=\"下载\">下载</button></div>\n </div>\n <audio id=\"muAudio\" preload=\"none\"></audio>\n <input id=\"muFile\" type=\"file\" accept=\"audio/*\" style=\"display:none\">\n</section>";
+  var CSS="/* 在线音乐模块样式 —— 抽取自《英汉手表词典》 */\n.mu{position:fixed;top:0;left:0;right:0;bottom:0;z-index:55;background:#f5f2ea;display:none;flex-direction:column}\n\nbody.dark .mu{background:#0d1211}\n\nbody.muopen .mu{display:flex}\n\n.muhead{position:relative;height:44px;flex:none;border-bottom:1px solid #e2dccd}\n\nbody.dark .muhead{border-bottom-color:#26302b}\n\n.muback{position:absolute;left:0;top:0;width:44px;height:44px;border:0;background:none;color:#1f5c4d;font-size:22px;line-height:44px}\n\nbody.dark .muback{color:#8fc9b4}\n\n.muttl{height:44px;line-height:44px;text-align:center;font-size:15px;font-weight:600;color:#1c2a25}\n\nbody.dark .muttl{color:#e8f0ea}\n\n.muadd{position:absolute;right:5px;top:6px;height:32px;padding:0 9px;border:1px solid #d8dfd8;border-radius:8px;background:#fffdf8;color:#3f4a45;font-size:12px}\n\nbody.dark .muadd{background:#141d1a;color:#dfe9e2;border-color:#2c3833}\n\n.mufind{flex:none;padding:6px}\n\n.mutabs{display:flex;gap:4px}\n\n.mutabs button{flex:1;height:30px;border:1px solid #dfe3dc;border-radius:8px;background:#fffdf8;color:#5b6660;font-size:11px;padding:0}\n\nbody.dark .mutabs button{background:#141d1a;color:#a9b8ae;border-color:#2c3833}\n\n.mutabs button.on{background:#1f5c4d;border-color:#1f5c4d;color:#fff}\n\n.murow{display:flex;gap:5px;margin-top:5px}\n\n.murow input{flex:1;min-width:0;height:38px;box-sizing:border-box;border:1px solid #dfe3dc;border-radius:9px;background:#fff;color:#1c2a25;font-size:14px;padding:0 8px;outline:none}\n\nbody.dark .murow input{background:#141d1a;color:#dfe9e2;border-color:#2c3833}\n\n.murow button{width:60px;height:38px;border:0;border-radius:9px;background:#1f5c4d;color:#fff;font-size:13px}\n\n.mutip{height:16px;line-height:16px;margin-top:3px;font-size:10px;color:#7d8b82;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}\n\n.mulist{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 6px 4px}\n\n.muempty{text-align:center;font-size:11px;color:#8a938c;padding:26px 10px;line-height:1.7}\n\n.muit{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #efe8d8;background:#fffdf8;color:#1c2a25;border-radius:8px;margin-bottom:4px;padding:5px 8px;min-height:44px;box-sizing:border-box}\n\nbody.dark .muit{background:#141d1a;color:#e8f0ea;border-bottom-color:#26302b}\n\n.muit.on{background:#e6efe8}\n\nbody.dark .muit.on{background:#1d2c25}\n\n.mun{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n\n.mua{display:block;font-size:10px;color:#7d8b82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n\n.muplay{flex:none;height:66px;border-top:1px solid #e2dccd;background:#fffdf8;padding:4px 6px;box-sizing:border-box}\n\nbody.dark .muplay{background:#141b18;border-top-color:#26302b}\n\n.munow{height:18px;line-height:18px;font-size:10px;color:#5b6660;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n\nbody.dark .munow{color:#a9b8ae}\n\n.muctl{display:flex;gap:4px;margin-top:2px}\n\n.muctl button{flex:1;height:38px;border:0;border-radius:8px;background:#eef3ef;color:#254239;font-size:13px}\n\n.muctl button#muPlay{background:#1f5c4d;color:#fff;font-size:15px}\n\nbody.dark .muctl button{background:#1b2722;color:#dfe9e2}\n\nbody.dark .muctl button#muPlay{background:#2c6a58;color:#fff}\n.muit{position:relative;padding-right:34px}\n\n.mudots{position:absolute;right:4px;top:50%;margin-top:-14px;width:26px;height:28px;border:1px solid #d8dfd8;border-radius:7px;background:#f3f7f4;color:#3f4a45;font-size:13px;line-height:1;padding:0}\n\nbody.dark .mudots{background:#1b2722;color:#dfe9e2;border-color:#2c3833}\n\n.mudet{position:absolute;left:0;right:0;top:0;bottom:0;z-index:60;background:#f5f2ea;display:none;flex-direction:column}\n\nbody.dark .mudet{background:#0d1211}\n\n.mudet.on{display:flex}\n\n.mudh{position:relative;height:40px;flex:none;border-bottom:1px solid #e2dccd}\n\nbody.dark .mudh{border-bottom-color:#26302b}\n\n.mudbk{position:absolute;left:0;top:0;width:40px;height:40px;border:0;background:none;color:#1f5c4d;font-size:20px;line-height:40px}\n\nbody.dark .mudbk{color:#8fc9b4}\n\n.mudt{height:40px;line-height:40px;text-align:center;font-size:13px;font-weight:600;color:#1c2a25;padding:0 44px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n\nbody.dark .mudt{color:#e8f0ea}\n\n.mudtabs{display:flex;gap:4px;flex:none;padding:6px}\n\n.mudtabs button{flex:1;height:30px;border:1px solid #dfe3dc;border-radius:8px;background:#fffdf8;color:#5b6660;font-size:11px;padding:0}\n\nbody.dark .mudtabs button{background:#141d1a;color:#a9b8ae;border-color:#2c3833}\n\n.mudtabs button.on{background:#1f5c4d;border-color:#1f5c4d;color:#fff}\n\n.mudbody{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 8px 10px;font-size:12px;color:#1c2a25;line-height:1.7}\n\nbody.dark .mudbody{color:#dfe9e2}\n\n.mulr{padding:1px 0;white-space:pre-wrap;word-break:break-word}\n\n.mulr.on{color:#1f5c4d;font-weight:600}\n\nbody.dark .mulr.on{color:#8fc9b4}\n\n.mulrt{color:#8a938c;font-size:9px;margin-right:5px}\n\n.muart{display:flex;gap:8px;align-items:center;padding:4px 0 8px}\n\n.muart img{width:54px;height:54px;border-radius:9px;object-fit:cover;background:#e6e6e6}\n\n.muartn{font-size:14px;font-weight:600}\n\n.muacts{display:flex;gap:6px;padding:6px 0 10px}\n\n.muacts button{flex:1;height:36px;border:1px solid #dfe3dc;border-radius:9px;background:#fffdf8;color:#254239;font-size:12px}\n\nbody.dark .muacts button{background:#141d1a;color:#dfe9e2;border-color:#2c3833}\n\n.mupath{font-size:10px;color:#7d8b82;word-break:break-all}\n\n.muempty2{text-align:center;font-size:11px;color:#8a938c;padding:22px 8px}";
+  var HTML="<section class=\"mu\" id=\"mu\">\n <div class=\"muhead\"><button class=\"muback\" id=\"muBack\" aria-label=\"返回\">‹</button><div class=\"muttl\">音乐</div><button class=\"muadd\" id=\"muPick\" aria-label=\"本地音乐\">本地</button></div>\n <div class=\"mufind\">\n  <div class=\"mutabs\" id=\"muSrv\"><button data-sv=\"netease\" class=\"on\">网易云</button><button data-sv=\"tencent\">QQ音乐</button><button data-sv=\"kugou\">酷狗</button></div>\n  <div class=\"murow\"><input id=\"muQ\" type=\"text\" placeholder=\"歌名/歌手，或网易ID/QQ链接\" autocomplete=\"off\"><button id=\"muGo\">搜索</button></div>\n  <div class=\"mutip\" id=\"muTip\">搜索歌曲后点结果播放；版权受限歌曲可能失败</div>\n </div>\n <div class=\"mulist\" id=\"muList\"><div class=\"muempty\">输入歌名搜索，或在网易云歌曲页复制歌曲 ID<br>也可粘贴 MP3/M4A 音频直链</div></div>\n <div class=\"muplay\">\n  <div class=\"munow\" id=\"muNow\">未播放</div>\n  <div class=\"muctl\"><button id=\"muPrev\" aria-label=\"上一首\">‹‹</button><button id=\"muPlay\" aria-label=\"播放\">▶</button><button id=\"muNext\" aria-label=\"下一首\">››</button><button id=\"muDl\" aria-label=\"下载\">下载</button></div>\n </div>\n <div class=\"mudet\" id=\"muDet\">\n  <div class=\"mudh\"><button class=\"mudbk\" id=\"muDetBack\" aria-label=\"返回\">‹</button><div class=\"mudt\" id=\"muDetTtl\">歌曲</div></div>\n  <div class=\"mudtabs\" id=\"muDetTabs\"><button data-t=\"lrc\" class=\"on\">歌词</button><button data-t=\"art\">歌手</button><button data-t=\"dl\">下载</button></div>\n  <div class=\"mudbody\" id=\"muDetBody\"></div>\n </div>\n <audio id=\"muAudio\" preload=\"none\"></audio>\n <input id=\"muFile\" type=\"file\" accept=\"audio/*\" style=\"display:none\">\n</section>";
   function boot(){
     if(!document.getElementById('wd-mu-style')){
       var st=document.createElement('style');st.id='wd-mu-style';
@@ -23,6 +23,8 @@
  if(window.__muInit)return;window.__muInit=1;
  var A=document.getElementById('muAudio'),LIST=document.getElementById('muList'),TIP=document.getElementById('muTip'),Q=document.getElementById('muQ'),NOW=document.getElementById('muNow'),PLAY=document.getElementById('muPlay');
  var srv='netease',items=[],queue=[],qi=-1,cur=null,busy=false,failN=0;
+ var DET=document.getElementById('muDet'),DETB=document.getElementById('muDetBody'),DETT=document.getElementById('muDetTtl'),DTABS=document.getElementById('muDetTabs');
+ var detIt=null,detTab='lrc';
  function esc(t){return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
  function tip(t){TIP.textContent=t;}
  function toast2(t){try{if(window.toast)window.toast(t);}catch(e){}}
@@ -32,7 +34,7 @@
   if(!items.length){LIST.innerHTML='<div class="muempty">没有结果，换个关键词或直接粘贴音频直链</div>';return;}
   var h='',i,it;
   for(i=0;i<items.length;i++){it=items[i];
-   h+='<button class="muit'+(it===cur?' on':'')+'" data-i="'+i+'"><span class="mun">'+esc(it.title)+'</span><span class="mua">'+esc(it.author||'')+'</span></button>';
+   h+='<div class="muit'+(it===cur?' on':'')+'" data-i="'+i+'"><span class="mun">'+esc(it.title)+'</span><span class="mua">'+esc(it.author||'')+'</span><button class="mudots" data-dots="'+i+'" aria-label="歌词歌手下载">⋯</button></div>';
   }
   LIST.innerHTML=h;
  }
@@ -139,7 +141,7 @@
    if(!end())return;
    var d=(j&&j.data)||[],arr=[],i,x;
    for(i=0;i<d.length&&i<15;i++){x=d[i];if(!x)continue;
-    arr.push({title:x.song||x.title||'未命名',author:x.singer||x.author||'',url:'',sv:sv,id:String(sv==='netease'?(x.id||''):(x.mid||''))});
+    arr.push({title:x.song||x.title||'未命名',author:x.singer||x.author||'',url:'',sv:sv,id:String(sv==='netease'?(x.id||''):(x.mid||'')),numId:String(x.id||''),cover:x.cover||''});
    }
    items=arr;queue=arr.slice();qi=-1;cur=null;render();
    tip(arr.length?('找到 '+arr.length+' 首，点歌名播放'):'没有找到，尝试备用源…');
@@ -195,6 +197,148 @@
   var n=(qi+(dir>0?1:-1)+queue.length)%queue.length;
   if(n<0)n=queue.length-1;playAt(n);
  }
+
+ function firstArtist(a){var n=String(a||'');var cut=n.split(/\s*[\/、,&]\s*|\s+feat\.?\s+/i);return (cut[0]||n).replace(/^\s+|\s+$/g,'');}
+ function fname(it){return String((it&&it.title)||'music').replace(/[\\/:*?"<>|]/g,'_');}
+ function lrcRows(txt){
+  var ls=String(txt||'').split(/\r?\n/),out=[],i,m,line,re=/^\[\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?\]/,st=/\s*\[\d{1,2}:\d{1,2}(?:[.:]\d{1,3})?\]/g;
+  for(i=0;i<ls.length;i++){
+   line=String(ls[i]||'').replace(/\s+$/,'');
+   if(!re.test(line)){continue;}
+   out.push(line.replace(st,'').replace(/^\s*/,''));
+  }
+  return out;
+ }
+ function vlyric(sv,id,ok,fail){
+  fetch('https://api.vkeys.cn/v2/music/'+sv+'/lyric?id='+encodeURIComponent(id)+'&_='+Date.now(),{cache:'no-store'})
+   .then(function(r){return r.json();}).then(function(j){
+     var d=j&&j.data&&(j.data.lrc||j.data.lyric||'');
+     if(d&&d.length>8)ok(d);else fail();
+   }).catch(fail);
+ }
+ function getLyric(it,ok){
+  var done=false;
+  function fin(t){if(done)return;done=true;ok(t||'');}
+  if(it.sv==='netease'&&it.id){vlyric('netease',it.id,fin,function(){byName();});return;}
+  if(it.sv==='tencent'&&(it.numId||it.id)){vlyric('tencent',it.numId||it.id,fin,function(){byName();});return;}
+  byName();
+  function byName(){
+   fetch('https://api.vkeys.cn/v2/music/netease?word='+encodeURIComponent((it.title||'')+' '+(it.author||''))+'&num=3',{cache:'no-store'})
+    .then(function(r){return r.json();}).then(function(j){
+      var d=(j&&j.data)||[];
+      if(!d.length)return fin('');
+      vlyric('netease',d[0].id,fin,function(){fin('');});
+    }).catch(function(){fin('');});
+  }
+ }
+ function showLrc(){
+  if(!detIt)return;
+  DETB.innerHTML='<div class="muempty2">正在取歌词…</div>';
+  var it=detIt;
+  getLyric(it,function(txt){
+   if(detIt!==it||detTab!=='lrc')return;
+   var rows=lrcRows(txt);
+   if(!rows.length){DETB.innerHTML='<div class="muempty2">这首歌没取到歌词<br>换个版本或在别的平台搜同一首再进来看</div>';return;}
+   var h='',i;
+   for(i=0;i<rows.length;i++){h+='<div class="mulr">'+esc(rows[i])+'</div>';}
+   DETB.innerHTML='<div class="mupath" style="padding:4px 0 6px">共 '+rows.length+' 行</div>'+h;
+   DETB.scrollTop=0;
+  });
+ }
+ function showArt(){
+  if(!detIt)return;
+  var it=detIt,name=firstArtist(it.author)||it.title,sv=it.sv==='kugou'?'netease':it.sv;
+  DETB.innerHTML='<div class="muempty2">正在找「'+esc(name)+'」…</div>';
+  if(!window.fetch){DETB.innerHTML='<div class="muempty2">浏览器不支持联网查歌手</div>';return;}
+  fetch('https://api.vkeys.cn/v2/music/'+sv+'?word='+encodeURIComponent(name)+'&num=20',{cache:'no-store'})
+   .then(function(r){return r.json();}).then(function(j){
+    if(!detIt||detTab!=='art')return;
+    var d=(j&&j.data)||[],arr=[],i,x,pic='';
+    for(i=0;i<d.length;i++){
+     x=d[i];if(!x)continue;
+     var sn=x.singer||x.author||'';
+     if(sn&&sn.indexOf(name)<0)continue;
+     if(!pic)pic=x.cover||'';
+     arr.push({title:x.song||x.title||'未命名',author:sn,sv:sv,id:String(sv==='netease'?(x.id||''):(x.mid||'')),numId:String(x.id||''),cover:x.cover||''});
+     if(arr.length>=15)break;
+    }
+    var h='<div class="muart">'+(pic?'<img src="'+esc(pic)+'" alt="">':'')+'<div><div class="muartn">'+esc(name)+'</div><div class="mua">'+esc(sv==='netease'?'网易云':'QQ音乐')+' · 同歌手 '+arr.length+' 首</div></div></div>';
+    if(!arr.length){DETB.innerHTML=h+'<div class="muempty2">这个平台没找到该歌手的歌，换平台搜索试试</div>';return;}
+    for(i=0;i<arr.length;i++){
+     h+='<div class="muit" data-a="'+i+'" style="padding-right:8px"><span class="mun">'+esc(arr[i].title)+'</span><span class="mua">'+esc(arr[i].author)+'</span></div>';
+    }
+    DETB.innerHTML=h;
+    DETB.onclick=function(e){
+     var t=e.target||e.srcElement,d=0;
+     while(t&&t!==DETB&&d<4){if(t.getAttribute&&t.getAttribute('data-a')!=null){
+       var k=+t.getAttribute('data-a'),pick=arr[k];
+       if(pick){queue=arr.slice();qi=k;cur=pick;playAt(k);tip('正在播放：'+pick.title);}
+       return;}t=t.parentNode;d++;}
+    };
+   }).catch(function(){DETB.innerHTML='<div class="muempty2">歌手信息获取失败，检查网络后重试</div>';});
+ }
+ function showDl(){
+  if(!detIt)return;
+  var it=detIt;
+  DETB.innerHTML='<div class="muacts"><button id="muDl2">下载到本机</button><button id="muCpy">复制直链</button></div>'
+   +'<div class="mupath" id="muPath">文件名：'+esc(fname(it))+'.mp3<br>点「下载到本机」会先解析可用音源，再存到浏览器下载目录</div>';
+  document.getElementById('muDl2').onclick=function(){
+   var p=document.getElementById('muPath');p.textContent='正在解析地址…';
+   resolve(it,function(u){
+    if(!u){p.textContent='没取到可用地址（可能受版权限制），换平台或换一首再试';return;}
+    p.textContent='地址：'+u;
+    fetch(u).then(function(r){return r.blob();}).then(function(b){
+      if(!b.size)throw new Error('empty');
+      var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fname(it)+'.mp3';
+      document.body.appendChild(a);a.click();
+      setTimeout(function(){try{URL.revokeObjectURL(a.href);}catch(e){}if(a.parentNode)a.parentNode.removeChild(a);},1500);
+      p.textContent='已开始下载：'+fname(it)+'.mp3';
+      toast2('已开始下载');
+    }).catch(function(){
+      try{window.open(u,'_blank');p.textContent='浏览器拦了直接下载，已在新窗口打开音频，用浏览器菜单保存';}
+      catch(e){p.textContent='该音源跨域限制，无法直接下载';}
+    });
+   });
+  };
+  document.getElementById('muCpy').onclick=function(){
+   var p=document.getElementById('muPath');p.textContent='正在取直链…';
+   resolve(it,function(u){
+    if(!u){p.textContent='没取到可用地址';return;}
+    p.textContent=u;
+    function ok(){toast2('直链已复制');p.textContent='直链已复制：'+u;}
+    try{
+     if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(u).then(ok,function(){fb();});}
+     else fb();
+    }catch(e){fb();}
+    function fb(){
+     var ta=document.createElement('textarea');ta.value=u;document.body.appendChild(ta);ta.select();
+     try{document.execCommand('copy');ok();}catch(e){p.textContent='复制失败，请手动选中上面的地址';}
+     document.body.removeChild(ta);
+    }
+   });
+  };
+ }
+ function paintTabs(){
+  var bs=DTABS.getElementsByTagName('button'),i;
+  for(i=0;i<bs.length;i++)bs[i].className=bs[i].getAttribute('data-t')===detTab?'on':'';
+ }
+ function showTab(){
+  paintTabs();
+  if(detTab==='lrc')showLrc();else if(detTab==='art')showArt();else showDl();
+ }
+ function openDet(i){
+  var it=items[i];if(!it){tip('先搜索一首');return;}
+  detIt=it;detTab='lrc';DETT.textContent=it.title+(it.author?' · '+it.author:'');
+  DET.className='mudet on';showTab();
+ }
+ DTABS.onclick=function(e){
+  var t=e.target||e.srcElement;
+  if(!t.getAttribute||!t.getAttribute('data-t'))return;
+  detTab=t.getAttribute('data-t');showTab();
+ };
+ document.getElementById('muDetBack').onclick=function(){DET.className='mudet';detIt=null;};
+ window.muDetail=function(){if(cur){var i=items.indexOf(cur);if(i>=0)openDet(i);}};
+
  window.muStep=muStep;
  window.muTitle=function(){return cur?cur.title:'未播放';};
  window.muOpen=function(){document.body.className=document.body.className.replace(/\s*(calcopen|calopen|chemopen|offopen|gopen|pdopen|setopen|clockopen|mpopen|radopen|muopen)/g,'')+' muopen';};
@@ -209,7 +353,11 @@
  };
  LIST.onclick=function(e){
   var t=e.target||e.srcElement,d=0;
-  while(t&&t!==LIST&&d<3){if(t.getAttribute&&t.getAttribute('data-i')!=null){playAt(+t.getAttribute('data-i'));return;}t=t.parentNode;d++;}
+  while(t&&t!==LIST&&d<4){
+   if(t.getAttribute&&t.getAttribute('data-dots')!=null){openDet(+t.getAttribute('data-dots'));return;}
+   if(t.getAttribute&&t.getAttribute('data-i')!=null){playAt(+t.getAttribute('data-i'));return;}
+   t=t.parentNode;d++;
+  }
  };
  document.getElementById('muPrev').onclick=function(){muStep(-1);};
  document.getElementById('muNext').onclick=function(){muStep(1);};
