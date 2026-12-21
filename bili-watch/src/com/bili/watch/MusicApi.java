@@ -387,11 +387,13 @@ public final class MusicApi {
     public static String lyric(Song s) {
         if (s == null) return "";
         String t = "";
-        try {
-            t = ownLyric(s);
-        } catch (Throwable ignored) {
+        if (s.id != null && !s.id.isEmpty()) {
+            try {
+                t = ownLyric(s);
+            } catch (Throwable ignored) {
+            }
+            if (!t.trim().isEmpty()) return t;
         }
-        if (!t.trim().isEmpty()) return t;
         String q = (s.title + " " + firstArtist(s.artist)).trim();
         for (int src : new int[]{NETEASE, QQ, KUGOU}) {
             if (src == s.source) continue;
@@ -399,6 +401,26 @@ public final class MusicApi {
                 List<Song> cand = search(q, src);
                 for (int i = 0; i < cand.size() && i < 3; i++) {
                     if (!similar(cand.get(i).title, s.title)) continue;
+                    String l = ownLyric(cand.get(i));
+                    if (!l.trim().isEmpty()) return l;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return "";
+    }
+
+    /** 只知道歌名和歌手时，挨家搜一遍，取第一份能对上的 LRC。 */
+    public static String lyricByQuery(String title, String artist) {
+        String t = title == null ? "" : title.trim();
+        if (t.isEmpty()) return "";
+        String a = artist == null ? "" : artist.trim();
+        String q = a.isEmpty() ? t : t + " " + a;
+        for (int src : new int[]{NETEASE, QQ, KUGOU}) {
+            try {
+                List<Song> cand = search(q, src);
+                for (int i = 0; i < cand.size() && i < 3; i++) {
+                    if (!similar(cand.get(i).title, t)) continue;
                     String l = ownLyric(cand.get(i));
                     if (!l.trim().isEmpty()) return l;
                 }

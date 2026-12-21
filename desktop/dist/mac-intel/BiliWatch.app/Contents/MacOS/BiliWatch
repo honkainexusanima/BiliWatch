@@ -1,0 +1,3 @@
+#!/bin/sh
+DIR=$(cd "$(dirname "$0")/.." && pwd)
+exec "$DIR/runtime/bin/java" -Xdock:name=BiliWatch -Dbw.home="$HOME/.biliwatch" -Dfile.encoding=UTF-8 -jar "$DIR/Java/BiliWatch.jar" "$@"

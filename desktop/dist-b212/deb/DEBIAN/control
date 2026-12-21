@@ -1,0 +1,9 @@
+Package: biliwatch
+Version: 2.9.212
+Section: video
+Priority: optional
+Architecture: all
+Installed-Size: 51712
+Maintainer: honkainexusanima <honkainexusanima@users.noreply.github.com>
+Description: BiliWatch desktop - Bilibili client
+ Shares the mobile core (API, models, prefs).

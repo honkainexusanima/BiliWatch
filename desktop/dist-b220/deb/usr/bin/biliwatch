@@ -1,0 +1,3 @@
+#!/bin/sh
+JVM="-Xms16m -Xmx192m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=32m -XX:MaxMetaspaceSize=96m -XX:CompressedClassSpaceSize=32m"
+exec /opt/biliwatch/runtime/bin/java $JVM -Dbw.home="$HOME/.biliwatch" -Dfile.encoding=UTF-8 -jar /opt/biliwatch/BiliWatch.jar "$@"

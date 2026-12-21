@@ -204,9 +204,15 @@ public class MusicActivity extends Activity {
                 String extra = "B 站音源".equals(g[1]) && !MusicApi.lastBiliTitle.isEmpty()
                         ? "（来自：" + Ui.ellipsis(MusicApi.lastBiliTitle, 12) + "）" : "";
                 now.setText("正在播放：" + title + extra);
-                startActivity(PlayerActivity.streamIntent(this, g[0], title,
+                android.content.Intent it = PlayerActivity.streamIntent(this, g[0], title,
                         "B 站音源".equals(g[1]) ? "https://www.bilibili.com/"
-                                : refererFor(g[0])));
+                                : refererFor(g[0]));
+                // 带上歌曲信息，播放页据此自动拉歌词
+                it.putExtra("music_title", s.title);
+                it.putExtra("music_artist", s.artist);
+                it.putExtra("music_id", s.id == null ? "" : s.id);
+                it.putExtra("music_src", s.source);
+                startActivity(it);
             });
         });
     }

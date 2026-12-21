@@ -67,6 +67,7 @@ public class PlayerActivity extends Activity {
     private long rxTime = 0;
     private String attachKey;
     private LinearLayout overlay;
+    private FrameLayout lyricBtn;
     private LinearLayout topBar;
     private TextView clockTv;
     private TextView battTv;
@@ -103,6 +104,16 @@ public class PlayerActivity extends Activity {
     private LinearLayout choiceBox;
     private String bvid = "";
     private String title = "视频";
+    /** 音乐模式：从「在线音乐」进来，带歌名/歌手/音源，播放页会自动拉歌词并滚动显示。 */
+    private boolean musicMode;
+    private String musicTitle = "", musicArtist = "", musicId = "";
+    private int musicSrc;
+    private LinearLayout lyricBox;
+    private TextView lyrPrevTv, lyrCurTv, lyrNextTv;
+    private final java.util.List<long[]> lyrTimes = new java.util.ArrayList<>();
+    private final java.util.List<String> lyrLines = new java.util.ArrayList<>();
+    private int lyrIdx = -1;
+    private boolean lyricOn = true;
     private int qn = 32;
     private float speed = 1f;
     private AudioManager amFocus;
@@ -196,6 +207,7 @@ public class PlayerActivity extends Activity {
             abCheck();
             outroCheck();
             updateProgress();
+            updateLyric();
             if (clockTv != null) clockTv.setText(hhmm());
             if (++battTick % 4 == 0) updateBattery();
             if (++tickCount % 10 == 0) savePos();
@@ -490,12 +502,25 @@ public class PlayerActivity extends Activity {
         fromLocal = getIntent().hasExtra("local_uri");
         liveUrl = getIntent().getStringExtra("stream_url");
         if (liveUrl != null && liveUrl.isEmpty()) liveUrl = null;
+        String mt = getIntent().getStringExtra("music_title");
+        if (mt != null && !mt.isEmpty()) {
+            musicMode = true;
+            musicTitle = mt;
+            String ma = getIntent().getStringExtra("music_artist");
+            if (ma != null) musicArtist = ma;
+            String mi = getIntent().getStringExtra("music_id");
+            if (mi != null) musicId = mi;
+            musicSrc = getIntent().getIntExtra("music_src", 0);
+            audioOnly = true;                    // 听歌不用画面
+            lyricOn = Prefs.getBool("lyric_on", true);
+        }
         skipStart = Prefs.getInt("skip_start", 0);
         skipEnd = Prefs.getInt("skip_end", 0);
         setContentView(build());
         applyOrient();
         loadParts();
         open();
+        if (musicMode) loadLyrics();
     }
 
     /** 复用播放页的窗口、沉浸式、横竖屏与返回行为，画面用 YouTube 官方 IFrame Player。 */
@@ -742,6 +767,37 @@ public class PlayerActivity extends Activity {
         root.addView(overlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        // 歌词层：三行滚动，控件隐藏也留着（听歌时最想看的就这个）
+        lyricBox = Ui.col(this);
+        lyricBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        lyricBox.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        lyricBox.setVisibility(View.GONE);
+        lyrPrevTv = Ui.text(this, "", 8.5f, 0x88FFFFFF);
+        lyrPrevTv.setSingleLine(true);
+        lyrPrevTv.setGravity(Gravity.CENTER);
+        lyrCurTv = Ui.bold(this, "", 11f, 0xFFFFFFFF);
+        lyrCurTv.setSingleLine(true);
+        lyrCurTv.setGravity(Gravity.CENTER);
+        lyrNextTv = Ui.text(this, "", 8.5f, 0x88FFFFFF);
+        lyrNextTv.setSingleLine(true);
+        lyrNextTv.setGravity(Gravity.CENTER);
+        lyricBox.addView(lyrPrevTv, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        lyricBox.addView(lyrCurTv, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        lyricBox.addView(lyrNextTv, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        lyricBox.setOnClickListener(v -> openLyricSheet());
+        Ui.longPress(lyricBox, v -> {
+            toggleLyric();
+            return true;
+        });
+        FrameLayout.LayoutParams lylp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        lylp.gravity = Gravity.BOTTOM;
+        lylp.bottomMargin = Ui.dp(this, 62);
+        root.addView(lyricBox, lylp);
+
         dock = buildDock();
         FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -806,6 +862,7 @@ public class PlayerActivity extends Activity {
         String toks = Prefs.get("bar_tokens", "seek-,play,seek+,speed,quality,rotate");
         // 直播/电台/网络流多给一个录制键；点播视频录了也没意义，就不塞
         if (liveUrl != null && !toks.contains("rec")) toks = toks + ",rec";
+        if (musicMode && !toks.contains("lyric")) toks = toks + ",lyric";
         int n = 0;
         for (String raw : toks.split(",")) {
             View v = barToken(raw.trim(), step);
@@ -1926,6 +1983,15 @@ public class PlayerActivity extends Activity {
                 return dockBtn("章", v -> pickChapter());
             case "fav":
                 return dockBtn("藏", v -> quickFav());
+            case "lyric": {
+                lyricBtn = dockBtn("词", v -> toggleLyric());
+                Ui.setIconAlpha(lyricBtn, lyricOn ? 1f : 0.42f);
+                Ui.longPress(lyricBtn, v -> {
+                    openLyricSheet();
+                    return true;
+                });
+                return lyricBtn;
+            }
             case "cast":
                 return dockBtn("投", v -> pickCast());
             case "orient":
@@ -3827,6 +3893,155 @@ public class PlayerActivity extends Activity {
         if (ms < 0) ms = 0;
         int s = ms / 1000;
         return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
+    }
+
+    /* ---------------- 歌词（音乐模式） ---------------- */
+
+    /** 后台取歌词：先按音源 id，取不到再按「歌名 歌手」跨平台找一遍。 */
+    private void loadLyrics() {
+        final String mt = musicTitle, ma = musicArtist, mi = musicId;
+        final int msrc = musicSrc;
+        Thread t = new Thread(() -> {
+            String lrc = "";
+            try {
+                MusicApi.Song song = new MusicApi.Song();
+                song.title = mt;
+                song.artist = ma;
+                song.id = mi;
+                song.source = msrc;
+                lrc = MusicApi.lyric(song);
+            } catch (Throwable ignored) {
+            }
+            if (lrc == null || lrc.trim().isEmpty()) {
+                try {
+                    lrc = MusicApi.lyricByQuery(mt, ma);
+                } catch (Throwable ignored) {
+                }
+            }
+            final String got = lrc == null ? "" : lrc;
+            Ui.ui(() -> {
+                if (isFinishing()) return;
+                parseLrc(got);
+                if (lyrLines.isEmpty()) {
+                    showHint("这首没找到歌词");
+                    return;
+                }
+                lyrIdx = -1;
+                updateLyric();
+                showHint("歌词已加载 · " + lyrLines.size() + " 行");
+            });
+        }, "bw-lyric");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** LRC 解析：一行可以带多个时间标签，[ti:]/[ar:] 之类直接跳过。 */
+    private void parseLrc(String lrc) {
+        lyrTimes.clear();
+        lyrLines.clear();
+        if (lrc == null || lrc.trim().isEmpty()) return;
+        java.util.regex.Pattern P = java.util.regex.Pattern
+                .compile("(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?");
+        for (String raw : lrc.replace("\r", "").split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            java.util.List<Long> ts = new java.util.ArrayList<>();
+            while (line.startsWith("[")) {
+                int close = line.indexOf(']');
+                if (close <= 0) break;
+                String head = line.substring(1, close);
+                java.util.regex.Matcher m = P.matcher(head);
+                if (m.matches()) {
+                    long v = Long.parseLong(m.group(1)) * 60000L + Long.parseLong(m.group(2)) * 1000L;
+                    String frac = m.group(3);
+                    if (frac != null) {
+                        if (frac.length() == 1) v += Long.parseLong(frac) * 100;
+                        else if (frac.length() == 2) v += Long.parseLong(frac) * 10;
+                        else v += Long.parseLong(frac);
+                    }
+                    ts.add(v);
+                    line = line.substring(close + 1).trim();
+                } else {
+                    break;
+                }
+            }
+            if (ts.isEmpty() || line.isEmpty()) continue;
+            for (long v : ts) {
+                int at = lyrTimes.size();
+                while (at > 0 && lyrTimes.get(at - 1)[0] > v) at--;
+                lyrTimes.add(at, new long[]{v});
+                lyrLines.add(at, line);
+            }
+        }
+    }
+
+    /** 每 500ms 跟一次播放进度，换行才动界面。 */
+    private void updateLyric() {
+        if (!musicMode || lyricBox == null || lyrLines.isEmpty()) return;
+        int pos = 0;
+        try {
+            if (player != null && prepared) pos = player.getCurrentPosition();
+        } catch (Throwable ignored) {
+        }
+        int idx = -1;
+        for (int i = 0; i < lyrTimes.size(); i++) {
+            if (lyrTimes.get(i)[0] <= pos) idx = i;
+            else break;
+        }
+        if (idx == lyrIdx) {
+            if (lyricOn && lyricBox.getVisibility() != View.VISIBLE) lyricBox.setVisibility(View.VISIBLE);
+            return;
+        }
+        lyrIdx = idx;
+        lyrPrevTv.setText(idx > 0 ? lyrLines.get(idx - 1) : "");
+        lyrCurTv.setText(idx >= 0 ? lyrLines.get(idx) : ("♪ " + musicTitle));
+        lyrNextTv.setText(idx + 1 < lyrLines.size() ? lyrLines.get(idx + 1) : "");
+        lyricBox.setVisibility(lyricOn ? View.VISIBLE : View.GONE);
+    }
+
+    private void toggleLyric() {
+        lyricOn = !lyricOn;
+        Prefs.setBool("lyric_on", lyricOn);
+        if (lyricBtn != null) Ui.setIconAlpha(lyricBtn, lyricOn ? 1f : 0.42f);
+        if (lyricBox != null && !lyrLines.isEmpty()) {
+            lyricBox.setVisibility(lyricOn ? View.VISIBLE : View.GONE);
+        }
+        Ui.toast(this, lyricOn ? "歌词已开" : "歌词已关");
+    }
+
+    /** 点歌词 → 全屏看整首（带时间轴，当前行高亮）。 */
+    private void openLyricSheet() {
+        if (lyrLines.isEmpty()) {
+            Ui.toast(this, "还没有歌词");
+            loadLyrics();
+            return;
+        }
+        android.widget.ScrollView sc = new android.widget.ScrollView(this);
+        LinearLayout box = Ui.col(this);
+        box.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+        int cur = lyrIdx;
+        for (int i = 0; i < lyrLines.size(); i++) {
+            LinearLayout r = Ui.row(this);
+            long ms = lyrTimes.get(i)[0];
+            TextView ts = Ui.text(this, fmt((int) (ms / 1000)), 8f, Ui.SUB);
+            r.addView(ts, new LinearLayout.LayoutParams(Ui.dp(this, 34),
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            TextView tx = Ui.text(this, lyrLines.get(i), 9.5f, i == cur ? Ui.ACCENT : Ui.TEXT);
+            tx.setSingleLine(false);
+            if (i == cur) tx.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            r.addView(tx, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            box.addView(r);
+        }
+        sc.addView(box);
+        StringBuilder all = new StringBuilder();
+        for (String l : lyrLines) all.append(l).append('\n');
+        final String text = all.toString();
+        new AlertDialog.Builder(this)
+                .setTitle("歌词 · " + musicTitle)
+                .setView(sc)
+                .setPositiveButton("关闭", null)
+                .setNeutralButton("复制", (d, w) -> copyText(text))
+                .show();
     }
 
     private void showHint(String text) {
