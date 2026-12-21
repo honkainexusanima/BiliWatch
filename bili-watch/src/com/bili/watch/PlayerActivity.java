@@ -458,6 +458,7 @@ public class PlayerActivity extends Activity {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
         Ui.applyMetrics(this);
+        ensureMediaToken();
         String yt = getIntent().getStringExtra("youtube_id");
         if (yt != null && !yt.isEmpty()) {
             setupYoutube(yt);
@@ -1724,7 +1725,7 @@ public class PlayerActivity extends Activity {
     private FrameLayout buildDock() {
         FrameLayout wrap = new FrameLayout(this);
         boolean fold = Prefs.getBool("dock_fold", false);
-        View lv = dockSide(Prefs.get("dock_left", "dm,audio,sub"),
+        View lv = dockSide(Prefs.get("dock_left", "dm,audio,media,sub"),
                 Prefs.getInt("dock_lcols", 1), fold);
         View rv = dockSide(Prefs.get("dock_right", "send,part,cast,ab,fit,lock,sleep,later,like"),
                 Prefs.getInt("dock_rcols", 1), fold);
@@ -1782,6 +1783,16 @@ public class PlayerActivity extends Activity {
         return wrap;
     }
 
+    /** 老版本用户的一次性迁移：把「媒」按钮补进收藏栏，之后可在设置里自由增删。 */
+    private void ensureMediaToken() {
+        if (Prefs.getBool("media_token_added", false)) return;
+        Prefs.setBool("media_token_added", true);
+        String left = Prefs.get("dock_left", "dm,audio,media,sub");
+        String right = Prefs.get("dock_right", "send,part,cast,ab,fit,lock,sleep,later,like");
+        if (left.contains("media") || right.contains("media")) return;
+        Prefs.set("dock_left", left.isEmpty() ? "media" : left + ",media");
+    }
+
     private void rebuildDock() {
         if (!(dock.getParent() instanceof android.view.ViewGroup)) return;
         android.view.ViewGroup parent = (android.view.ViewGroup) dock.getParent();
@@ -1804,6 +1815,8 @@ public class PlayerActivity extends Activity {
             }
             case "send":
                 return dockBtn("发", v -> writeDanmaku());
+            case "media":
+                return dockBtn("媒", v -> startActivity(MediaActivity.intent(this, "")));
             case "audio": {
                 audioBtn = dockBtn("听", v -> toggleAudioOnly());
                 return audioBtn;

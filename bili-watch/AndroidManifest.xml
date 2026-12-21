@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bili.watch"
-    android:versionCode="245"
-    android:versionName="2.9.215">
+    android:versionCode="246"
+    android:versionName="2.9.216">
 
     <permission
         android:name="com.bili.watch.READ_SESSION"
@@ -276,6 +276,10 @@
         <activity android:name=".YoutubeExtActivity" />
         <activity android:name=".MangaActivity" />
         <activity android:name=".ShowActivity" />
+        <activity
+            android:name=".MediaActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
+            android:hardwareAccelerated="true" />
         <activity android:name=".DashboardActivity" />
         <activity android:name=".CommentFilterActivity" />
         <activity android:name=".ExportActivity" />

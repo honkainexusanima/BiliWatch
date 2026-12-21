@@ -44,7 +44,7 @@ class Shell extends JFrame {
     private boolean sideCollapsed = Prefs.getInt("ui_side_collapsed", 0) == 1;
 
     Shell() {
-        super("BiliWatch 桌面版 2.9.215");
+        super("BiliWatch 桌面版 2.9.216");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setMinimumSize(new Dimension(1040, 700));
         setSize(1280, 820);
@@ -107,7 +107,7 @@ class Shell extends JFrame {
         JLabel logo = U.bold("BiliWatch", 20, U.ACCENT);
         logo.setAlignmentX(LEFT_ALIGNMENT);
         inner.add(logo);
-        JLabel ver = U.label("桌面版 2.9.215", 11, U.SUB);
+        JLabel ver = U.label("桌面版 2.9.216", 11, U.SUB);
         ver.setAlignmentX(LEFT_ALIGNMENT);
         inner.add(ver);
         inner.add(Box.createVerticalStrut(10));
@@ -148,6 +148,11 @@ class Shell extends JFrame {
         navItem(live, "live", "直播推荐");
         navItem(live, "livefollow", "关注直播");
         navItem(live, "livearea", "直播分区");
+
+        JPanel media = section(inner, "media", "媒体");
+        mediaItem(media, "收音机", "radio");
+        mediaItem(media, "电视直播", "tv");
+        mediaItem(media, "在线音乐", "music");
 
         JPanel sys = section(inner, "system", "系统");
         navItem(sys, "player", "播放器");
@@ -233,6 +238,21 @@ class Shell extends JFrame {
         side.add(b);
         side.add(Box.createVerticalStrut(3));
         navKeys.put(b, key);
+    }
+
+    /** 媒体三件套：点了在系统浏览器里开（页面由 MediaWeb 的本地小服务提供）。 */
+    private void mediaItem(JPanel side, String text, String mod) {
+        U.RoundButton b = new U.RoundButton(text, new Color(0x18, 0x18, 0x1E), U.TEXT);
+        b.setFont(U.F.deriveFont(14f));
+        b.setHorizontalAlignment(JButton.LEFT);
+        b.setBorder(BorderFactory.createEmptyBorder(7, 12, 7, 10));
+        b.setMaximumSize(new Dimension(Integer.MAX_VALUE, 34));
+        b.setAlignmentX(LEFT_ALIGNMENT);
+        b.addActionListener(e -> {
+            setStatus(MediaWeb.open(mod));
+        });
+        side.add(b);
+        side.add(Box.createVerticalStrut(3));
     }
 
     private JButton navButton(String text) {

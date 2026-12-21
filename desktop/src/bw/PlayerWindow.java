@@ -515,6 +515,13 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         lists.addSeparator();
         lists.add(item("小窗播放 / 返回大窗", 0, this::toggleMini));
 
+        JMenu media = menu("媒体");
+        media.add(item("收音机", 0, () -> setStatus(MediaWeb.open("radio"))));
+        media.add(item("电视直播", 0, () -> setStatus(MediaWeb.open("tv"))));
+        media.add(item("在线音乐", 0, () -> setStatus(MediaWeb.open("music"))));
+        media.addSeparator();
+        media.add(item("媒体中心（三合一）", 0, () -> setStatus(MediaWeb.open(""))));
+
         JMenu tools = menu("工具");
         tools.add(item("系统媒体控件开关", 0, () -> toggleSystem()));
         tools.add(item("注册为系统播放器 / 打开方式", 0, () -> registerPlayer()));
@@ -542,6 +549,7 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         bar.add(play);
         bar.add(sub);
         bar.add(lists);
+        bar.add(media);
         bar.add(tools);
         bar.add(help);
         return bar;

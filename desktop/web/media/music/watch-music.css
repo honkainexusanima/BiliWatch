@@ -1,0 +1,76 @@
+/* 在线音乐模块样式 —— 抽取自《英汉手表词典》 */
+.mu{position:fixed;top:0;left:0;right:0;bottom:0;z-index:55;background:#f5f2ea;display:none;flex-direction:column}
+
+body.dark .mu{background:#0d1211}
+
+body.muopen .mu{display:flex}
+
+.muhead{position:relative;height:44px;flex:none;border-bottom:1px solid #e2dccd}
+
+body.dark .muhead{border-bottom-color:#26302b}
+
+.muback{position:absolute;left:0;top:0;width:44px;height:44px;border:0;background:none;color:#1f5c4d;font-size:22px;line-height:44px}
+
+body.dark .muback{color:#8fc9b4}
+
+.muttl{height:44px;line-height:44px;text-align:center;font-size:15px;font-weight:600;color:#1c2a25}
+
+body.dark .muttl{color:#e8f0ea}
+
+.muadd{position:absolute;right:5px;top:6px;height:32px;padding:0 9px;border:1px solid #d8dfd8;border-radius:8px;background:#fffdf8;color:#3f4a45;font-size:12px}
+
+body.dark .muadd{background:#141d1a;color:#dfe9e2;border-color:#2c3833}
+
+.mufind{flex:none;padding:6px}
+
+.mutabs{display:flex;gap:4px}
+
+.mutabs button{flex:1;height:30px;border:1px solid #dfe3dc;border-radius:8px;background:#fffdf8;color:#5b6660;font-size:11px;padding:0}
+
+body.dark .mutabs button{background:#141d1a;color:#a9b8ae;border-color:#2c3833}
+
+.mutabs button.on{background:#1f5c4d;border-color:#1f5c4d;color:#fff}
+
+.murow{display:flex;gap:5px;margin-top:5px}
+
+.murow input{flex:1;min-width:0;height:38px;box-sizing:border-box;border:1px solid #dfe3dc;border-radius:9px;background:#fff;color:#1c2a25;font-size:14px;padding:0 8px;outline:none}
+
+body.dark .murow input{background:#141d1a;color:#dfe9e2;border-color:#2c3833}
+
+.murow button{width:60px;height:38px;border:0;border-radius:9px;background:#1f5c4d;color:#fff;font-size:13px}
+
+.mutip{height:16px;line-height:16px;margin-top:3px;font-size:10px;color:#7d8b82;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+.mulist{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 6px 4px}
+
+.muempty{text-align:center;font-size:11px;color:#8a938c;padding:26px 10px;line-height:1.7}
+
+.muit{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #efe8d8;background:#fffdf8;color:#1c2a25;border-radius:8px;margin-bottom:4px;padding:5px 8px;min-height:44px;box-sizing:border-box}
+
+body.dark .muit{background:#141d1a;color:#e8f0ea;border-bottom-color:#26302b}
+
+.muit.on{background:#e6efe8}
+
+body.dark .muit.on{background:#1d2c25}
+
+.mun{display:block;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.mua{display:block;font-size:10px;color:#7d8b82;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.muplay{flex:none;height:66px;border-top:1px solid #e2dccd;background:#fffdf8;padding:4px 6px;box-sizing:border-box}
+
+body.dark .muplay{background:#141b18;border-top-color:#26302b}
+
+.munow{height:18px;line-height:18px;font-size:10px;color:#5b6660;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+body.dark .munow{color:#a9b8ae}
+
+.muctl{display:flex;gap:4px;margin-top:2px}
+
+.muctl button{flex:1;height:38px;border:0;border-radius:8px;background:#eef3ef;color:#254239;font-size:13px}
+
+.muctl button#muPlay{background:#1f5c4d;color:#fff;font-size:15px}
+
+body.dark .muctl button{background:#1b2722;color:#dfe9e2}
+
+body.dark .muctl button#muPlay{background:#2c6a58;color:#fff}
