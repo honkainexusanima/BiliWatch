@@ -346,9 +346,14 @@ public final class Ui {
     /** 长按正文弹"选中并复制"面板；按钮类的文字要调 noCopy 去掉。 */
     public static void copyable(final android.app.Activity a, TextView t) {
         if (a == null || t == null) return;
+        if (t.isTextSelectable()) return;   // 自己可拉选的文字走系统手势，别再抢长按
         CharSequence cs = t.getText();
         if (cs == null || cs.toString().trim().isEmpty()) return;
         Ui.longPress(t, v -> {
+            // 这块文字自己后来又挂了长按（删笔记、改备注等），先让它跑
+            if (t.hasOnLongClickListeners() && t.performLongClick()) return true;
+            // 外层行/卡片自己带长按动作（菜单、批量选择等）时，长按归外层，别被"复制"截胡
+            if (fireAncestorLong(t)) return true;
             Sheet.copyText(a, t.getText());
             return true;
         });
@@ -356,6 +361,34 @@ public final class Ui {
         // 这里把短按转交给第一个可点的祖先，长按仍然复制。
         t.setClickable(true);
         t.setOnClickListener(v -> bubbleClick(t));
+    }
+
+    /** 长按冲突的仲裁：从当前视图往上找最近一个"有长按动作"的容器，有就交给它。 */
+    private static boolean fireAncestorLong(View v) {
+        View p = v.getParent() instanceof View ? (View) v.getParent() : null;
+        int guard = 0;
+        while (p != null && guard++ < 8) {
+            View.OnLongClickListener l = LONG.get(p);
+            if (l != null) {
+                l.onLongClick(p);
+                return true;
+            }
+            if (p.isLongClickable() && p.performLongClick()) return true;
+            p = p.getParent() instanceof View ? (View) p.getParent() : null;
+        }
+        return false;
+    }
+
+    /** 让文本可以自己拉选、用系统"复制/全选"菜单；同时撤掉我们的长按复制，免得两套手势打架。 */
+    public static void selectable(TextView t) {
+        if (t == null) return;
+        t.setOnTouchListener(null);
+        t.setClickable(false);
+        t.setLongClickable(false);
+        try {
+            t.setTextIsSelectable(true);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void bubbleClick(View v) {
@@ -370,10 +403,11 @@ public final class Ui {
         }
     }
 
-    /** 这些文字属于按键/开关，长按不弹复制。 */
+    /** 这些文字属于按键/开关，长按不弹复制，更不能挡住外层按钮的点击。 */
     public static void noCopy(TextView t) {
         if (t == null) return;
-        Ui.longPress(t, null);
+        t.setOnTouchListener(null);
+        t.setClickable(false);
         t.setLongClickable(false);
     }
 
@@ -750,8 +784,17 @@ public final class Ui {
         return new VScroll(c);
     }
 
-    /** 长按：静止 800ms、位移不超 6dp、父容器没有滚动才触发；任一条件破坏即取消。 */
+    private static final java.util.WeakHashMap<View, View.OnLongClickListener> LONG =
+            new java.util.WeakHashMap<>();
+
+    /** 长按：静止系统长按时长（约 500ms）、位移不超 6dp、父容器没有滚动才触发；任一条件破坏即取消。 */
     public static void longPress(final View v, final View.OnLongClickListener l) {
+        if (v == null) return;
+        if (l == null) {
+            LONG.remove(v);
+        } else {
+            LONG.put(v, l);
+        }
         final Handler h = new Handler(Looper.getMainLooper());
         final float[] x0 = new float[1];
         final float[] y0 = new float[1];
@@ -774,7 +817,8 @@ public final class Ui {
                         view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
                         if (l != null) l.onLongClick(view);
                     };
-                    h.postDelayed(task[0], 800);
+                    h.postDelayed(task[0], Math.max(450,
+                            android.view.ViewConfiguration.getLongPressTimeout()));
                     view.setPressed(true);
                     return true;
                 case MotionEvent.ACTION_MOVE:

@@ -252,7 +252,7 @@ public class FeedActivity extends Activity {
             LinearLayout ub = Ui.row(this);
             ub.setPadding(Ui.dp(this, 3), Ui.dp(this, 3), Ui.dp(this, 3), 0);
             TextView tip = Ui.text(this, localKw.isEmpty()
-                    ? ("follow".equals(mode) ? "长按分组/操作" : "长按可复制或进空间")
+                    ? ("follow".equals(mode) ? "长按分组/操作" : "长按看操作菜单")
                     : "筛选：" + localKw, 8, Ui.SUB);
             ub.addView(tip, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             TextView find = Ui.chip(this, "搜索");

@@ -547,7 +547,7 @@ public class AccountsActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setTextSize(8.5f);
         tv.setTextColor(Ui.TEXT);
-        tv.setTextIsSelectable(true);
+        Ui.selectable(tv);
         tv.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
         tv.setText(BiliApi.loginInfo()
                 + "\n\n本页含登录凭证，仅自己可见。");

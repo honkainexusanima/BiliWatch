@@ -15,6 +15,7 @@ import android.widget.TextView;
 /** 关于：版本、检查更新、更新日志、开源地址。 */
 public class AboutActivity extends Activity {
     private static final String[][] LOG = {
+            {"2.9.229", "长按手势重新排了一遍，复制不再跟正常长按抢。以前每个文字控件都自己吃下长按去「弹复制」，结果卡片/行/磁贴上长按想开菜单（稍后再看、置顶、改片单、删笔记…）时，只要按到标题那行字就被复制截胡，菜单永远出不来；反过来按在字的缝隙里才出菜单，手感完全不一致。现在长按只有一个裁判：先看这块文字自己有没有长按动作，再看外层最近的带长按的容器，都没有才轮到复制。同时把按钮/磁贴里的说明文字（原来被 noCopy 挂了个空手势）改成真正的穿透，点字和点按钮一个效果；正文/登录信息/崩溃栈这类整段文本改成系统可选可拉选，长按出系统的复制全选菜单，不再弹自制面板；长按判定也从写死的 800ms 收到系统标准 500ms。"},
             {"2.9.228", "播放页终于有歌词了。原来点歌只是把音频地址丢给播放页，播放页只有画面/弹幕/字幕三层，歌词只藏在长按歌曲进的详情页里，所以「一放歌就没词」。现在从在线音乐点播会带上歌名、歌手、音源和 id，播放页后台拉词（先按音源 id 取，取不到再拿「歌名 歌手」跨网易/QQ/酷狗找一遍），底部三行滚动显示，当前行加粗高亮；底栏新增「词」键一键开关（关掉后进度条照常，长按仍可看整首），点歌词弹出全屏时间轴列表，可复制。开关状态记在设置里。"},
             {"2.9.227", "两件事：① 媒体表改成联网获取——1550 个电台、226 个频道的表不再打进安装包，首次打开收音机/电视时从豆包 CDN 拉一次，落在 files/media/radio.txt 与 tv.txt，之后秒开；缓存满 7 天后台静默换新，设置 → 媒体 → 「刷新电台/电视表」可手动更新。安装包因此少了 57KB。② 拿汉字当图标的按钮全部换成真图形：chip / pill / 强调按钮里凡是单字（刷、榜、搜、删、图、音、发、镜、存、选、体、回、大、自、‹、⋯ 等）一律显示矢量图标，不再出现「一个字当图标」的样子；图标取自 icons 包或自绘矢量，点按区域不变。"},
             {"2.9.226", "三处变化：① 投屏修好——以前只取设备描述里第一个 controlURL，常拿到 RenderingControl 而不是 AVTransport，电视必然拒收；现在按 service 挑 AVTransport，相对路径按描述文件目录解析，SSDP 同时问 MediaRenderer / AVTransport / ssdp:all 三类。中转服务补上 HEAD 与 Content-Type 透传（电视投屏前常先发 HEAD 探长度，老代码把回体也发了就会被判协议错），直播流也能投了（之前只认点播的 info.url）。② 菜单里的「我的关注」「粉丝」并入最上面的账号框：框里直接显示 UID · 关注 · 粉丝，点进去是账号管理处，里面有账号切换与账号签到入口。③ 账号管理处每个账号都显示等级 / 关注 / 粉丝（公开接口，不用切 Cookie），右上角一键展开/折叠，单张卡片点一下也能单独折。顺带把电台与电视频道表从 JSON 换成紧凑文本，包体和内存都小一点，功能一条没少。"},
@@ -153,7 +154,7 @@ public class AboutActivity extends Activity {
         String text = o.optString("name") + "\n\n" + o.optString("thread") + " 线程\n\n"
                 + o.optString("stack");
         TextView tv = Ui.text(this, text, 8, Ui.TEXT);
-        tv.setTextIsSelectable(true);
+        Ui.selectable(tv);
         tv.setPadding(Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2), Ui.dp(this, 2));
         ScrollView sc = Ui.scrollView(this);
         sc.addView(tv);

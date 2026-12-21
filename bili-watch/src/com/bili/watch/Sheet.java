@@ -39,11 +39,7 @@ public final class Sheet {
         final String s = cs == null ? "" : cs.toString().trim();
         if (s.isEmpty()) return;
         TextView tv = Ui.text(a, s, 9.5f, Ui.TEXT);
-        Ui.noCopy(tv);
-        try {
-            tv.setTextIsSelectable(true);
-        } catch (Throwable ignored) {
-        }
+        Ui.selectable(tv);
         tv.setLineSpacing(Ui.dp(a, 2), 1f);
         tv.setPadding(Ui.dp(a, 2), Ui.dp(a, 2), Ui.dp(a, 2), Ui.dp(a, 2));
         ScrollView sc = Ui.scrollView(a);
