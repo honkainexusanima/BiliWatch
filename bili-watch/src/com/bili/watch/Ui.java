@@ -455,7 +455,16 @@ public final class Ui {
         if (t == null) return;
         Context c = t.getContext();
         String k = Icons.keyOf(label);
-        if (k == null || label == null || label.length() <= 1) {
+        if (k != null && label != null && label.length() == 1) {
+            // 单字按钮不再拿汉字当图形：换成纯图标，字收进 tag 供重设样式时回读
+            t.setTag(label);
+            if (t.getText() != null && t.getText().length() > 0) t.setText("");
+            t.setCompoundDrawables(Icons.drawable(k, color, dp(c, 12)), null, null, null);
+            t.setCompoundDrawablePadding(0);
+            t.setPadding(dp(c, 6), t.getPaddingTop(), dp(c, 6), t.getPaddingBottom());
+            return;
+        }
+        if (k == null || label == null) {
             t.setCompoundDrawables(null, null, null, null);
             return;
         }
@@ -510,7 +519,9 @@ public final class Ui {
         if (t == null) return;
         Context c = t.getContext();
         t.setTextColor(selected ? Color.WHITE : SUB);
-        chipIcon(t, t.getText() == null ? "" : t.getText().toString(), selected ? Color.WHITE : SUB);
+        String label = t.getText() == null ? "" : t.getText().toString();
+        if (label.isEmpty() && t.getTag() instanceof String) label = (String) t.getTag();
+        chipIcon(t, label, selected ? Color.WHITE : SUB);
         if (selected) {
             GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                     new int[]{0xFFFB7299, 0xFFE85E92});

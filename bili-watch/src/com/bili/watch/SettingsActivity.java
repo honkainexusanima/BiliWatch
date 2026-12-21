@@ -312,6 +312,16 @@ public class SettingsActivity extends Activity {
                 v -> openScanTools()));
         out.add(it("账号", "网页登录", "账号密码登录",
                 v -> startActivity(new Intent(this, WebLoginActivity.class))));
+        // 媒体表：联网获取 + 本地缓存，这里给一个手动刷新的入口
+        out.add(it("媒体", "刷新电台/电视表",
+                "共 " + MediaData.stationCount(this) + " 个电台 · "
+                        + MediaData.channelCount(this) + " 个频道（联网更新）", v -> {
+                    Ui.toast(this, "正在联网更新媒体表…");
+                    Ui.bg(() -> {
+                        boolean ok = MediaData.refresh(this);
+                        Ui.ui(() -> Ui.toast(this, ok ? "媒体表已更新" : "更新失败，检查网络后重试"));
+                    });
+                }));
 
         // 播放
         out.add(it("首页", "恢复已屏蔽推荐", "清空隐藏与屏蔽名单", v -> {

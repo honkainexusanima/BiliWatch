@@ -154,6 +154,15 @@ public final class Icons {
         MAP.put("截", "picture");
         MAP.put("◀P", "prev");
         MAP.put("P▶", "next");
+        // 单字按钮也要有真图形：补齐还在当图标用的几个字
+        MAP.put("刷", "refresh");
+        MAP.put("选", "check");
+        MAP.put("体", "font");
+        MAP.put("回", "back");
+        MAP.put("大", "font");
+        MAP.put("自", "idcard");
+        MAP.put("‹", "back");
+        MAP.put("⋯", "more");
     }
 
     /** 按钮文案 -> 图标（整串优先，其次取首字）。 */

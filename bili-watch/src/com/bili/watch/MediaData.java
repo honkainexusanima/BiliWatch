@@ -13,8 +13,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 媒体数据：收音机电台表（国内 + 世界）与电视频道表，随安装包放在 assets/media/*.json，
- * 首次读取后常驻内存，界面切换分区不再重复解析。
+ * 媒体数据：收音机电台表与电视频道表改成联网获取（豆包 CDN），首次取回后落到
+ * files/media/*.txt 本地缓存，之后秒开；缓存超过 7 天会在后台静默更新一次。
+ * 这样安装包不用再带货（省 57KB），频道又不用等发版就能换源。
  */
 public final class MediaData {
     public static final class Station {
@@ -35,9 +36,15 @@ public final class MediaData {
 
     private static List<Station> stations;
     private static List<Channel> channels;
+    /** 豆包 CDN 上的媒体表（换源只改这两个地址对应的文件，不用发版）。 */
+    public static final String RADIO_URL = "https://aka.doubaocdn.com/s/IamwgpwEVO";
+    public static final String TV_URL = "https://aka.doubaocdn.com/s/nWKZOkhPNn";
+    private static final long TTL = 7L * 24 * 3600 * 1000;
+
     private static Map<String, String> countries = new LinkedHashMap<>();
     private static boolean triedStations;
     private static boolean triedChannels;
+    private static volatile boolean warming;
 
     private MediaData() {
     }
@@ -49,7 +56,7 @@ public final class MediaData {
                 // 紧凑文本格式（radio.txt 的每一行一个电台），比 JSON 省空间也更省内存：
                 // R1 头 + 「@国码\t国名」国家表 + 「名\t地址\t世界\t国码\t标签」
                 List<Station> out = new ArrayList<>();
-                for (String line : asset(c, "media/radio.txt").split("\n")) {
+                for (String line : table(c, "radio.txt", RADIO_URL).split("\n")) {
                     if (line.isEmpty() || "R1".equals(line)) continue;
                     if (line.charAt(0) == '@') {
                         int p = line.indexOf('\t');
@@ -84,7 +91,7 @@ public final class MediaData {
             try {
                 // 紧凑文本：T1 头 + 「名\t分组\t标签\t源1 源2 …」（多个源用空格分隔）
                 List<Channel> out = new ArrayList<>();
-                for (String line : asset(c, "media/tv.txt").split("\n")) {
+                for (String line : table(c, "tv.txt", TV_URL).split("\n")) {
                     if (line.isEmpty() || "T1".equals(line)) continue;
                     String[] f = line.split("\t", -1);
                     if (f.length < 2) continue;
@@ -132,6 +139,141 @@ public final class MediaData {
     private static String lastTag(String tags) {
         String[] p = tags.split(",");
         return p.length == 0 ? tags : p[p.length - 1].trim();
+    }
+
+    /** 本地缓存文件（files/media/*.txt）。 */
+    private static java.io.File cacheFile(Context c, String name) {
+        java.io.File dir = new java.io.File(c.getFilesDir(), "media");
+        if (!dir.exists()) dir.mkdirs();
+        return new java.io.File(dir, name);
+    }
+
+    /**
+     * 取一张表：优先本地缓存，其次联网下载（豆包 CDN），都没有再退回安装包里的旧副本。
+     * 缓存过期只在后台补更新，不挡当前这次读取。
+     */
+    private static String table(Context c, String name, String url) {
+        java.io.File f = cacheFile(c, name);
+        String body = null;
+        if (f.exists() && f.length() > 512) body = read(f);
+        boolean mainThread = android.os.Looper.myLooper() == android.os.Looper.getMainLooper();
+        if ((body == null || body.length() < 512) && !mainThread) {
+            body = download(url);
+            if (body != null && body.length() > 512) write(f, body);
+        }
+        if (body == null || body.length() < 512) {
+            try {
+                body = asset(c, "media/" + name);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (body == null) body = "";
+        if (body.length() < 512 && mainThread) warm(c, null);   // 界面别等，后台自己补
+        final String stale = body;
+        final long age = f.exists() ? System.currentTimeMillis() - f.lastModified() : Long.MAX_VALUE;
+        final Context app = c.getApplicationContext();
+        if (age > TTL && !stale.isEmpty()) {
+            Thread t = new Thread(() -> {
+                String fresh = download(url);
+                if (fresh != null && fresh.length() > 512 && !fresh.equals(stale)) {
+                    write(cacheFile(app, name), fresh);
+                }
+            }, "bw-media-refresh");
+            t.setDaemon(true);
+            t.start();
+        }
+        return body;
+    }
+
+    /** 两张表是否已在内存里。 */
+    public static boolean loaded() {
+        return stations != null && channels != null;
+    }
+
+    /**
+     * 主线程调用：表还没好就在后台下载 + 解析，完成后回调（已切回主线程）。
+     * 界面先照常渲染（列表空着并提示正在下载），不用卡住启动。
+     */
+    public static void warm(final Context c, final Runnable then) {
+        if (loaded()) {
+            if (then != null) then.run();
+            return;
+        }
+        if (warming) return;
+        warming = true;
+        final Context app = c.getApplicationContext();
+        Thread t = new Thread(() -> {
+            try {
+                stations(app);
+                channels(app);
+            } catch (Throwable ignored) {
+            }
+            warming = false;
+            if (then != null) Ui.ui(then);
+        }, "bw-media-load");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 强制重新拉一次媒体表（设置里的“刷新媒体表”用），返回是否成功。 */
+    public static boolean refresh(Context c) {
+        boolean ok = false;
+        String[] names = {"radio.txt", "tv.txt"};
+        String[] urls = {RADIO_URL, TV_URL};
+        for (int i = 0; i < names.length; i++) {
+            String b = download(urls[i]);
+            if (b != null && b.length() > 512) {
+                write(cacheFile(c, names[i]), b);
+                ok = true;
+            }
+        }
+        return ok;
+    }
+
+    private static String download(String url) {
+        java.net.HttpURLConnection conn = null;
+        try {
+            conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(12000);
+            conn.setRequestProperty("User-Agent", "BiliWatch/" + android.os.Build.VERSION.SDK_INT);
+            int code = conn.getResponseCode();
+            if (code < 200 || code >= 300) return null;
+            return slurp(conn.getInputStream());
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static String read(java.io.File f) {
+        try {
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            String s = slurp(in);
+            in.close();
+            return s;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void write(java.io.File f, String body) {
+        try {
+            java.io.FileOutputStream out = new java.io.FileOutputStream(f);
+            out.write(body.getBytes("UTF-8"));
+            out.close();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static String slurp(InputStream in) throws Exception {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(1 << 16);
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        in.close();
+        return new String(bos.toByteArray(), "UTF-8");
     }
 
     private static String asset(Context c, String name) throws Exception {

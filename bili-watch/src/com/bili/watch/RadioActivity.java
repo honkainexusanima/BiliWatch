@@ -41,6 +41,12 @@ public class RadioActivity extends Activity {
         Ui.applyMetrics(this);
         setContentView(build());
         render();
+        // 媒体表联网获取：没缓存时后台拉，回来后重画一次
+        if (!MediaData.loaded()) {
+            MediaData.warm(this, () -> {
+                if (!isFinishing()) render();
+            });
+        }
     }
 
     private View build() {
@@ -148,7 +154,9 @@ public class RadioActivity extends Activity {
         list.removeAllViews();
         if (data.isEmpty()) {
             empty.setVisibility(View.VISIBLE);
-            empty.setText("没找到匹配的电台\n换个关键词试试");
+            if (!MediaData.loaded()) empty.setText("正在联网获取电台表…");
+            else if (!query.isEmpty()) empty.setText("没找到匹配的电台\n换个关键词试试");
+            else empty.setText("这个分区暂时没有电台");
             return;
         }
         empty.setVisibility(View.GONE);

@@ -43,6 +43,11 @@ public class TvActivity extends Activity {
         collectTags();
         setContentView(build());
         render();
+        if (!MediaData.loaded()) {
+            MediaData.warm(this, () -> {
+                if (!isFinishing()) recreate();   // 频道表回来了再重建一次（分组/标签都要重算）
+            });
+        }
     }
 
     private void collectTags() {
