@@ -3245,9 +3245,16 @@ public class PlayerActivity extends Activity {
 
     /** 直播/串流入口：电视直播、网络电视台直接丢给系统播放器（原生支持 HLS）。 */
     public static android.content.Intent streamIntent(android.content.Context c, String url, String name) {
+        return streamIntent(c, url, name, null);
+    }
+
+    /** referer 为空时按 B 站默认头；电台/音乐直链传各自站点，避免被防盗链掐掉。 */
+    public static android.content.Intent streamIntent(android.content.Context c, String url,
+                                                      String name, String referer) {
         android.content.Intent i = new android.content.Intent(c, PlayerActivity.class);
         i.putExtra("stream_url", url);
         i.putExtra("title", name == null ? "直播" : name);
+        if (referer != null && !referer.isEmpty()) i.putExtra("stream_referer", referer);
         return i;
     }
 
@@ -3257,10 +3264,9 @@ public class PlayerActivity extends Activity {
             player = new MediaPlayer();
             java.util.Map<String, String> h = new java.util.HashMap<>();
             h.put("User-Agent", Net.ua());
-            try {
-                h.put("Referer", "https://www.bilibili.com/");
-            } catch (Throwable ignored) {
-            }
+            String ref = getIntent().getStringExtra("stream_referer");
+            if (ref == null || ref.isEmpty()) ref = "https://www.bilibili.com/";
+            h.put("Referer", ref);
             player.setDataSource(this, android.net.Uri.parse(url), h);
             if (surface != null) player.setSurface(surface);
             player.setOnPreparedListener(mp -> {

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bili.watch"
-    android:versionCode="248"
-    android:versionName="2.9.218">
+    android:versionCode="249"
+    android:versionName="2.9.219">
 
     <permission
         android:name="com.bili.watch.READ_SESSION"
@@ -280,6 +280,16 @@
             android:name=".MediaActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
             android:hardwareAccelerated="true" />
+        <activity
+            android:name=".RadioActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize" />
+        <activity
+            android:name=".TvActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
+            android:hardwareAccelerated="true" />
+        <activity
+            android:name=".MusicActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize" />
         <activity android:name=".DashboardActivity" />
         <activity android:name=".CommentFilterActivity" />
         <activity android:name=".ExportActivity" />

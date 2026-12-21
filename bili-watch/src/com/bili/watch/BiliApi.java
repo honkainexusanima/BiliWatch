@@ -624,6 +624,30 @@ public final class BiliApi {
         return info;
     }
 
+    /** 只取音频轨（DASH 里的 AAC/FLAC）：音乐页兜底音源用，省流量也不怕视频被删。 */
+    public static String playAudio(long aid, long cid) throws IOException {
+        String q = "?avid=" + aid + "&cid=" + cid + "&qn=0&fnval=16&fnver=0&fourk=1"
+                + "&platform=pc&high_quality=1";
+        JSONObject r = playReq(q);
+        JSONObject d = r.optJSONObject("data");
+        JSONObject dash = d == null ? null : d.optJSONObject("dash");
+        JSONArray audios = dash == null ? null : dash.optJSONArray("audio");
+        String best = "";
+        long bestBw = -1;
+        for (int i = 0; audios != null && i < audios.length(); i++) {
+            JSONObject a = audios.optJSONObject(i);
+            if (a == null) continue;
+            String u = a.optString("baseUrl", a.optString("base_url", ""));
+            if (u.isEmpty()) continue;
+            long bw = a.optLong("bandwidth", 0);
+            if (bw > bestBw) {
+                bestBw = bw;
+                best = u;
+            }
+        }
+        return best.isEmpty() ? "" : url(best);
+    }
+
     /** 取流请求：带 wbi 签名 + 设备一致 UA，遇到风控换指纹重打一次。 */
     private static JSONObject playReq(String query) throws IOException {
         String u = Net.sign(PLAYURL + query);

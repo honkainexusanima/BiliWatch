@@ -1,3 +1,14 @@
+## 2.9.219
+
+- 收音机 / 电视直播 / 在线音乐改成原生页面集成，丢弃原素材包的网页 UI（删掉 assets 里 watch-core.js、radio/tv/music 的 js+css+index.html 与 hls.min.js），界面统一走应用自己的玻璃皮肤与 240×320 布局。
+- 数据搬到 assets/media：radio.json（1551 台，国内 153 + 世界 1398，225 国）、tv.json（240 频道，国内 50 + 国际 190，36 条带多源）。
+- 收音机：国内/世界分区、搜台、40 条一页加载更多，按站点给 Referer（蜻蜓/qtfm/radio.cn）。
+- 电视直播：国内/国际 + 分类筛选，点击播第一条源、长按选源，仍走系统播放器（不打包 hls.js）。
+- 在线音乐：网易云 / QQ / 酷狗 三源搜索（cloudsearch / smartbox / song_search_v2），官方直链拿不到时自动用 B 站同名音频轨兜底（DASH 最高码率音轨），界面标注来源。
+- 媒体中心改为原生三入口，显示台数/频道数；收藏栏「媒」直达。
+- APK：常规 426,401 B（minSdk 24）、lite 430,696 B（minSdk 21），比 2.9.218 少约 21 KB（网页 UI 与 hls.js 移除）。
+- 桌面版同步版本号，内置检查更新照旧；自检 SELFTEST_OK。
+
 ## 2.9.212
 
 - 压缩安装包体积、功能一个不删：桌面端内置运行时从整包 JRE 换成按需模块的精简运行时（java.base / java.desktop / java.logging / jdk.crypto.ec / jdk.crypto.cryptoki / jdk.unsupported），用 jlink 交叉生成，去掉 legal、man、src.zip、jrunscript、keytool；Linux 运行时另做符号表裁剪。
