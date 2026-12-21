@@ -12,6 +12,7 @@ import javax.swing.UIManager;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 
 /** 入口：正常启动 GUI；--selftest 跑接口自检；--smoke 起界面截图后退出。 */
@@ -96,7 +97,7 @@ public final class Main {
                     }
                 }).start();
             }
-            if (mode.startsWith("--smoke-player")) {
+            if (mode.startsWith("--smoke-player") || mode.equals("--smoke-mini")) {
                 new Thread(() -> {
                     try {
                         Thread.sleep(900);
@@ -106,6 +107,13 @@ public final class Main {
                         U.now(() -> {
                             PlayerWindow.open(shell, MediaTrack.local(new File(target)));
                         });
+                        if (mode.equals("--smoke-mini")) {
+                            Thread.sleep(4200);
+                            U.now(() -> {
+                                PlayerWindow w = PlayerWindow.instance();
+                                if (w != null) w.toggleMini();
+                            });
+                        }
                     } catch (InterruptedException ignored) {
                     }
                 }).start();
@@ -131,7 +139,8 @@ public final class Main {
                 }).start();
             }
             if (mode.startsWith("--smoke-") && !mode.equals("--smoke-detail")
-                    && !mode.equals("--smoke-login") && !mode.equals("--smoke-play")) {
+                    && !mode.equals("--smoke-login") && !mode.equals("--smoke-play")
+                    && !mode.equals("--smoke-mini") && !mode.startsWith("--smoke-player")) {
                 final String key = mode.substring("--smoke-".length());
                 new Thread(() -> {
                     try {
@@ -358,6 +367,23 @@ public final class Main {
         fail += probe("关注直播", () -> BiliApi.followLive(1).size());
         fail += probe("直播分区", () -> BiliApi.liveArea(0, "online", 1).size());
         fail += probe("我的空间", () -> BiliApi.spaceVideos(self, 1).size());
+
+        // 多播放列表：新建 / 写入 / 读回 / 删除
+        try {
+            String probeName = "自检临时列表";
+            Playlists.create(probeName);
+            List<MediaTrack> one = new ArrayList<>();
+            one.add(MediaTrack.stream("https://example.com/a.m3u8", "自检条目"));
+            Playlists.save(probeName, one);
+            int back = Playlists.load(probeName).size();
+            Playlists.delete(probeName);
+            System.out.println((back == 1 ? "PASS" : "FAIL") + " 播放列表: 多列表读写 " + back + " 项"
+                    + " · 现有 " + Playlists.names().size() + " 个");
+            if (back != 1) fail++;
+        } catch (Throwable t) {
+            System.out.println("FAIL 播放列表: " + t);
+            fail++;
+        }
 
         // 播放器：内核、字幕解析、系统控件
         String mpv = Mpv.findExe();

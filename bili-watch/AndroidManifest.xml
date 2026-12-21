@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bili.watch"
-    android:versionCode="243"
-    android:versionName="2.9.213">
+    android:versionCode="244"
+    android:versionName="2.9.214">
 
     <permission
         android:name="com.bili.watch.READ_SESSION"

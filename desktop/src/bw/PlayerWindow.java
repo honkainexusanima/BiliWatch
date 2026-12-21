@@ -81,6 +81,11 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
     private final JList<MediaTrack> list = new JList<>(model);
     private final JPanel playPane = new JPanel(new BorderLayout());
     private final JButton foldBtn = U.flat("»");
+    private final JComboBox<String> plBox = new JComboBox<>();
+    private final JButton miniBtn = U.flat("小窗");
+    private String plName = Playlists.currentName();
+    private MiniPlayer mini;
+    private boolean switching;
     private boolean listCollapsed = Prefs.getInt("pl_collapsed", 0) == 1;
     private long draggingSeek = -1;
 
@@ -139,6 +144,7 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         bindKeys();
         loadPlaylist();
         Mpv.addListener(this::onState);
+        refreshPlBoxes();
         Mpv.ensureStarted();
         refreshEngine();
         applyCollapse();
@@ -177,6 +183,9 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         actions.add(openUrl);
         actions.add(copy);
         actions.add(subs);
+        actions.add(miniBtn);
+        miniBtn.setToolTipText("切换到置顶小窗播放");
+        miniBtn.addActionListener(e -> toggleMini());
         actions.add(foldBtn);
         foldBtn.setToolTipText("折叠 / 展开右侧播放列表");
         foldBtn.addActionListener(e -> {
@@ -243,7 +252,20 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         card.setLayout(new BorderLayout(0, 6));
 
         JPanel top = U.row();
-        top.add(U.bold("播放列表", 14, U.TEXT));
+        plBox.setMaximumRowCount(14);
+        plBox.setPreferredSize(new Dimension(150, 26));
+        plBox.setBackground(U.CARD2);
+        plBox.setForeground(U.TEXT);
+        plBox.setFont(U.F);
+        plBox.addActionListener(e -> {
+            Object v = plBox.getSelectedItem();
+            if (v != null) switchPlaylist(String.valueOf(v));
+        });
+        top.add(plBox);
+        JButton newPl = U.flat("＋");
+        newPl.setToolTipText("新建播放列表");
+        newPl.addActionListener(e -> newPlaylist());
+        top.add(newPl);
         top.add(U.spacer());
         top.add(countLab);
         card.add(top, BorderLayout.NORTH);
@@ -462,6 +484,37 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         sub.addSeparator();
         sub.add(item("加载字幕 / 歌词文件…", 0, () -> chooseSubtitle()));
 
+        JMenu lists = menu("列表");
+        lists.add(item("新建播放列表…", 0, this::newPlaylist));
+        lists.add(item("重命名当前列表…", 0, this::renamePlaylist));
+        lists.add(item("删除当前列表", 0, this::deletePlaylist));
+        lists.addSeparator();
+        JMenu addTo = menu("把当前播放加入…");
+        addTo.addMenuListener(new javax.swing.event.MenuListener() {
+            public void menuSelected(javax.swing.event.MenuEvent e) {
+                addTo.removeAll();
+                for (String n : Playlists.names()) {
+                    JMenuItem it = new JMenuItem(n);
+                    it.setForeground(U.TEXT);
+                    it.setBackground(U.CARD);
+                    it.setFont(U.F);
+                    it.setEnabled(!n.equals(plName));
+                    it.addActionListener(a -> addCurrentTo(n));
+                    addTo.add(it);
+                }
+                if (addTo.getItemCount() == 0) addTo.setEnabled(false);
+            }
+
+            public void menuDeselected(javax.swing.event.MenuEvent e) {
+            }
+
+            public void menuCanceled(javax.swing.event.MenuEvent e) {
+            }
+        });
+        lists.add(addTo);
+        lists.addSeparator();
+        lists.add(item("小窗播放 / 返回大窗", 0, this::toggleMini));
+
         JMenu tools = menu("工具");
         tools.add(item("系统媒体控件开关", 0, () -> toggleSystem()));
         tools.add(item("注册为系统播放器 / 打开方式", 0, () -> registerPlayer()));
@@ -488,6 +541,7 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         bar.add(file);
         bar.add(play);
         bar.add(sub);
+        bar.add(lists);
         bar.add(tools);
         bar.add(help);
         return bar;
@@ -660,7 +714,22 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         openUrl(url);
     }
 
-    private void toggle() {
+    /** 主窗口 ↔ 置顶小窗。 */
+    void toggleMini() {
+        if (mini == null) mini = new MiniPlayer(this);
+        if (mini.isVisible()) {
+            mini.setVisible(false);
+            setVisible(true);
+            toFront();
+            setState(JFrame.NORMAL);
+            return;
+        }
+        mini.setVisible(true);
+        mini.toFront();
+        setVisible(false);
+    }
+
+    void toggle() {
         if (!Mpv.running()) {
             if (index >= 0) playIndex(index);
             else chooseFiles();
@@ -669,12 +738,12 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         Mpv.toggle();
     }
 
-    private void nextTrack() {
+    void nextTrack() {
         if (playlist.isEmpty()) return;
         playIndex((index + 1) % playlist.size());
     }
 
-    private void prevTrack() {
+    void prevTrack() {
         if (playlist.isEmpty()) return;
         playIndex(index <= 0 ? playlist.size() - 1 : index - 1);
     }
@@ -889,56 +958,112 @@ final class PlayerWindow extends JFrame implements SysMedia.Hooks {
         else openUrl(uri);
     }
 
-    // ------------------------------------------------------------- 播放列表持久化
-
-    private File plFile() {
-        return new File(Main.dataDir(), "playlist.tsv");
-    }
+    // ------------------------------------------------------------- 播放列表（多个命名列表）
 
     private void savePlaylist() {
-        try {
-            StringBuilder sb = new StringBuilder();
-            for (MediaTrack t : playlist) {
-                sb.append(esc(t.title)).append('\t').append(esc(t.url)).append('\t')
-                        .append(esc(t.author)).append('\t').append(esc(t.cover)).append('\t')
-                        .append(esc(t.localPath)).append('\n');
-            }
-            Files.write(plFile().toPath(), sb.toString().getBytes(StandardCharsets.UTF_8));
-        } catch (Throwable ignored) {
-        }
+        Playlists.save(plName, playlist);
     }
 
     private void loadPlaylist() {
-        java.util.HashSet<String> seen = new java.util.HashSet<>();
-        File f = plFile();
-        if (!f.isFile()) return;
+        playlist.clear();
+        model.clear();
+        playlist.addAll(Playlists.load(plName));
+        for (MediaTrack t : playlist) model.addElement(t);
+        updateCount();
+        if (!playlist.isEmpty()) setStatus("已载入「" + plName + "」" + playlist.size() + " 项");
+    }
+
+    /** 切换列表：先存当前，再载入目标。 */
+    void switchPlaylist(String name) {
+        if (name == null || name.equals(plName) || switching) return;
+        switching = true;
         try {
-            for (String line : Files.readAllLines(f.toPath(), StandardCharsets.UTF_8)) {
-                String[] p = line.split("\t", -1);
-                if (p.length < 5) continue;
-                MediaTrack t = new MediaTrack();
-                t.title = unesc(p[0]);
-                t.url = unesc(p[1]);
-                t.author = unesc(p[2]);
-                t.cover = unesc(p[3]);
-                t.localPath = unesc(p[4]);
-                if (t.url.isEmpty()) continue;
-                if (!seen.add(t.url)) continue;
-                playlist.add(t);
-                model.addElement(t);
-            }
-            if (seen.size() != playlist.size()) savePlaylist();
-            setStatus("已恢复上次的播放列表（" + playlist.size() + " 项）");
-        } catch (Throwable ignored) {
+            savePlaylist();
+            plName = name;
+            Playlists.setCurrent(name);
+            loadPlaylist();
+            refreshPlBoxes();
+            setStatus("已切换到播放列表「" + name + "」");
+        } finally {
+            switching = false;
         }
     }
 
-    private static String esc(String s) {
-        return s == null ? "" : s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n");
+    private void refreshPlBoxes() {
+        switching = true;
+        try {
+            Object keep = plBox.getSelectedItem();
+            plBox.removeAllItems();
+            for (String n : Playlists.names()) plBox.addItem(n);
+            plBox.setSelectedItem(plName);
+            if (plBox.getSelectedItem() == null && keep != null) plBox.setSelectedItem(keep);
+        } finally {
+            switching = false;
+        }
     }
 
-    private static String unesc(String s) {
-        return s.replace("\\t", "\t").replace("\\n", "\n").replace("\\\\", "\\");
+    void newPlaylist() {
+        String n = JOptionPane.showInputDialog(this, "新播放列表名称：", "新建播放列表",
+                JOptionPane.PLAIN_MESSAGE);
+        if (n == null) return;
+        n = n.trim();
+        if (n.isEmpty()) return;
+        if (!Playlists.create(n)) {
+            setStatus("列表「" + n + "」已存在或名称不可用");
+            return;
+        }
+        refreshPlBoxes();
+        switchPlaylist(n);
+    }
+
+    void renamePlaylist() {
+        String n = JOptionPane.showInputDialog(this, "把「" + plName + "」改名为：", plName);
+        if (n == null) return;
+        n = n.trim();
+        if (n.isEmpty() || n.equals(plName)) return;
+        if (!Playlists.rename(plName, n)) {
+            setStatus("改名失败：目标名称已存在或不可用");
+            return;
+        }
+        plName = n;
+        Playlists.setCurrent(n);
+        refreshPlBoxes();
+        setStatus("已改名为「" + n + "」");
+    }
+
+    void deletePlaylist() {
+        if (Playlists.DEFAULT.equals(plName)) {
+            setStatus("「默认」列表不能删除");
+            return;
+        }
+        if (JOptionPane.showConfirmDialog(this, "删除播放列表「" + plName + "」？", "删除",
+                JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        Playlists.delete(plName);
+        plName = Playlists.DEFAULT;
+        Playlists.setCurrent(plName);
+        refreshPlBoxes();
+        loadPlaylist();
+        setStatus("已删除，回到「默认」");
+    }
+
+    /** 把当前播放项加入另一个列表。 */
+    void addCurrentTo(String target) {
+        if (target == null || target.isEmpty()) return;
+        MediaTrack cur = current();
+        if (cur == null) {
+            setStatus("当前没有在播放的条目");
+            return;
+        }
+        List<MediaTrack> items = Playlists.load(target);
+        for (MediaTrack t : items) {
+            if (t.url.equals(cur.url)) {
+                setStatus("「" + target + "」里已有这一条");
+                return;
+            }
+        }
+        items.add(cur);
+        Playlists.save(target, items);
+        setStatus("已加入「" + target + "」（共 " + items.size() + " 项）");
     }
 
     // ------------------------------------------------------------- 组件
