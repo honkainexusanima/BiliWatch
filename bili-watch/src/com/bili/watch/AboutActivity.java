@@ -15,6 +15,7 @@ import android.widget.TextView;
 /** 关于：版本、检查更新、更新日志、开源地址。 */
 public class AboutActivity extends Activity {
     private static final String[][] LOG = {
+            {"2.9.223", "全量体检电台与电视频道：1551 个电台逐个试播，18 个不通的逐个换路径/换头部重试，17 个恢复（Icecast 服务器要 /stream 路径、灵商的 old 域名换新域名），1 个确实停播（TNT Atlanta）移除，现存 1550 个。228 个电视频道全部复检，France 24 换源，ESPN8 The Ocho 与 CNN Originals 已无可用源移除，现存 226 个（国内 48 / 国际 178）；CCTV-5+ / CCTV-16 全网只剩 AV1 源，标签注明「仅AV1」。"},
             {"2.9.222", "电视直播修通：之前给所有直播流硬塞 B 站 Referer，大量电视台（尤其境外）直接 403；现在按桌面浏览器 UA 请求、只对需要的站带 Referer。播放前先把主播放列表拆开，跳过设备解不了的 AV1、挑合适 H.264 子码流再播；同频道备用源失败自动往下换。全部频道重新体检：CCTV-5+/16 补 H.264 源，Stadium、i24NEWS、CNN Originals 换源，9 个确实无源的台移除，共 231 个（国内 48 / 国际 183）。"},
             {"2.9.209", "修「关注分组」闪退：这个页面漏在清单里注册，点进去必然 ActivityNotFound；已补上。菜单去掉三项重复磁贴：账号（设置→账号已有）、关于（设置→关于已有）、数据看板（并入探索第一格），功能都还在。"},
             {"2.9.208", "桌面端新增 macOS 版（Intel 与 Apple 芯片各一个 .app，内置 Java 运行时），并支持一键自更新：查到新版直接下载校验 sha256 后替换 jar 并重启。"},
