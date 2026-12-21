@@ -4511,7 +4511,12 @@ public class PlayerActivity extends Activity {
             });
             return;
         }
-        if (info == null || info.url == null || info.url.isEmpty()) {
+        final String castUrl;
+        if (livePlaying != null && !livePlaying.isEmpty()) {
+            castUrl = livePlaying;       // 直播流信息没有 info.url，之前会误报「还没取到流」
+        } else if (info != null && info.url != null && !info.url.isEmpty()) {
+            castUrl = info.url;
+        } else {
             Ui.toast(this, "还没取到流");
             return;
         }
@@ -4520,20 +4525,20 @@ public class PlayerActivity extends Activity {
             java.util.List<Cast.Device> ds = Cast.discover();
             Ui.ui(() -> {
                 if (ds.isEmpty()) {
-                    Ui.toast(this, "没找到投屏设备");
+                    Ui.toast(this, "没找到投屏设备：手机和电视要在同一个 Wi-Fi");
                     return;
                 }
                 String[] names = new String[ds.size()];
                 for (int i = 0; i < names.length; i++) names[i] = ds.get(i).name;
-                Sheet.list(this, "投屏到", names, 0, which -> castMode(ds.get(which)));
+                Sheet.list(this, "投屏到", names, 0, which -> castMode(ds.get(which), castUrl));
             });
         });
     }
 
-    private void castMode(Cast.Device d) {
+    private void castMode(Cast.Device d, final String sourceUrl) {
         String[] modes = {"仅画面", "含弹幕·竖屏", "含弹幕·横屏", "含弹幕·跟视频"};
         Sheet.list(this, "投屏方式", modes, 0, which -> {
-            String url = StreamServer.publishLan(info.url);
+            String url = StreamServer.publishLan(sourceUrl);
             if (url == null) {
                 Ui.toast(this, "没连上 Wi-Fi，投不了");
                 return;

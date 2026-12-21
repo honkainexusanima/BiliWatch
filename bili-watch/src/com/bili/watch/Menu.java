@@ -16,7 +16,7 @@ final class Menu {
     static final String[] DEFAULT = {
             "popular", "channel", "explore", "weekly", "bangumiindex", "articlerank", "creator", "medals", "youtube", "manga", "show", "search", "rank", "livearea",
             "dynamics", "followtags", "precious", "message",
-            "follow", "fans", "history", "watchlater", "favfolders", "bangumi",
+            "history", "watchlater", "favfolders", "bangumi",
             "space", "black", "queue", "files", "media", "browser", "settings",
             "profile"
     };

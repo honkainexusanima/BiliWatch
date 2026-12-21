@@ -183,6 +183,28 @@ public final class BiliApi {
         return new long[]{d.optLong("following", 0), d.optLong("follower", 0)};
     }
 
+    /** 任意账号的公开概况：[等级, 关注数, 粉丝数]，单项拿不到填 -1（不需要该账号的 Cookie）。 */
+    public static long[] briefStat(long mid) {
+        long[] out = {-1, -1, -1};
+        if (mid <= 0) return out;
+        try {
+            JSONObject d = data(Net.get(Net.API + "/x/web-interface/card?mid=" + mid));
+            JSONObject card = d.optJSONObject("card");
+            if (card != null) {
+                JSONObject lv = card.optJSONObject("level_info");
+                if (lv != null) out[0] = lv.optInt("current_level", -1);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            long[] rel = relationStat(mid);
+            out[1] = rel[0];
+            out[2] = rel[1];
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
     /* ---------------- 首页流 ---------------- */
 
     public static List<Models.Video> recommend(int freshIdx) throws IOException {

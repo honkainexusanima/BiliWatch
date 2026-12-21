@@ -27,6 +27,10 @@ public class AccountsActivity extends Activity {
     private LinearLayout list;
     private LinearLayout dataBox;
     private LinearLayout acctBox;
+    /** 每个账号的公开概况：等级 / 关注 / 粉丝，按 mid 缓存。 */
+    private final java.util.Map<Long, long[]> stats = new java.util.HashMap<>();
+    private boolean statsOpen;
+    private boolean statsLoading;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -34,8 +38,10 @@ public class AccountsActivity extends Activity {
         Ui.applyMetrics(this);
         Backup.bootstrap(this);
         setContentView(build());
+        statsOpen = Prefs.getInt("acct_stats_open", 1) == 1;
         render();
         hydrate();
+        loadStats();
         loadData();
     }
 
@@ -61,6 +67,46 @@ public class AccountsActivity extends Activity {
         return root;
     }
 
+    /** 一行概括：Lv5 · 关注 12 · 粉丝 34；没读到就显示读取中。 */
+    private String statLine(long mid) {
+        long[] st = stats.get(mid);
+        if (st == null) return statsLoading ? "读取中…" : "Lv- · 关注 - · 粉丝 -";
+        return (st[0] >= 0 ? "Lv" + st[0] : "Lv-")
+                + (st[1] >= 0 ? " · 关注 " + Ui.num(st[1]) : " · 关注 -")
+                + (st[2] >= 0 ? " · 粉丝 " + Ui.num(st[2]) : " · 粉丝 -");
+    }
+
+    /** 逐个拉各账号的公开概况（不需要切 Cookie），拉完刷新列表。 */
+    private void loadStats() {
+        if (statsLoading) return;
+        statsLoading = true;
+        Ui.bg(() -> {
+            List<Accounts.Account> all = Accounts.list();
+            Accounts.Account cur = Accounts.current();
+            if (cur != null) {
+                boolean in = false;
+                for (Accounts.Account a : all) if (a.mid == cur.mid) in = true;
+                if (!in) all.add(0, cur);
+            }
+            boolean got = false;
+            for (Accounts.Account a : all) {
+                if (a.mid <= 0 || stats.containsKey(a.mid)) continue;
+                long[] st = BiliApi.briefStat(a.mid);
+                if (st[0] >= 0 || st[1] >= 0 || st[2] >= 0) {
+                    stats.put(a.mid, st);
+                    got = true;
+                }
+            }
+            final boolean changed = got;
+            Ui.ui(() -> {
+                statsLoading = false;
+                if (isFinishing()) return;
+                if (changed) render();
+                else render();
+            });
+        });
+    }
+
     /** 补齐缺失的昵称/头像，回来后再刷一遍列表。 */
     private void hydrate() {
         Ui.bg(() -> {
@@ -74,6 +120,21 @@ public class AccountsActivity extends Activity {
         Accounts.Account cur = Accounts.current();
         acctBox.addView(Cards.section(this, cur == null ? "当前：未登录" : "当前：" + cur.name));
         acctBox.addView(multiCard());
+
+        // 一键展开/折叠各账号的等级、关注、粉丝
+        LinearLayout foldBar = Ui.row(this);
+        foldBar.setPadding(0, Ui.dp(this, 4), 0, 0);
+        TextView who = Ui.text(this, statsLoading ? "正在读取账号数据…" : "等级 / 关注 / 粉丝",
+                8.5f, Ui.SUB);
+        foldBar.addView(who, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView fold = Ui.pill(this, statsOpen ? "一键折叠" : "一键展开", false);
+        fold.setOnClickListener(v -> {
+            statsOpen = !statsOpen;
+            Prefs.setInt("acct_stats_open", statsOpen ? 1 : 0);
+            render();
+        });
+        foldBar.addView(fold, Ui.lp(Ui.dp(this, 58), Ui.dp(this, 22)));
+        acctBox.addView(foldBar, Cards.fullWidth(this, 4));
 
         List<Accounts.Account> all = Accounts.list();
         if (cur != null) {
@@ -95,6 +156,12 @@ public class AccountsActivity extends Activity {
             col.setPadding(Ui.dp(this, 8), 0, 0, 0);
             col.addView(Ui.bold(this, a.name, 10.5f, Ui.TEXT));
             col.addView(Ui.text(this, "UID " + a.mid, 8.5f, Ui.SUB));
+            final TextView stv = Ui.text(this, statLine(a.mid), 8.5f, Ui.SUB);
+            stv.setPadding(0, Ui.dp(this, 2), 0, 0);
+            stv.setVisibility(statsOpen ? View.VISIBLE : View.GONE);
+            stv.setOnClickListener(v -> stv.setVisibility(
+                    stv.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+            col.addView(stv);
             card.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             boolean active = cur != null && cur.mid == a.mid;
             if (Multi.on()) {

@@ -191,7 +191,15 @@ public final class StreamServer {
                 }
             }
             String[] parts = line.split(" ");
+            String method = parts.length > 0 ? parts[0].toUpperCase(java.util.Locale.ROOT) : "GET";
             String path = parts.length > 1 ? parts[1] : "/";
+            if ("OPTIONS".equals(method)) {
+                OutputStream o0 = s.getOutputStream();
+                o0.write(("HTTP/1.1 200 OK\r\nAllow: GET, HEAD, OPTIONS\r\n"
+                        + "DLNA.ORG_PN=MP4\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").getBytes());
+                o0.flush();
+                return;
+            }
             String token = path.startsWith("/s/") ? path.substring(3) : "";
             String url = URLS.get(token);
             OutputStream out = s.getOutputStream();
@@ -257,11 +265,18 @@ public final class StreamServer {
                 head.append("HTTP/1.1 200 OK\r\n");
                 if (total > 0) head.append("Content-Length: ").append(total).append("\r\n");
             }
-            head.append("Content-Type: video/mp4\r\n");
+            String ct = null;
+            try {
+                ct = c.getContentType();
+            } catch (Throwable ignored) {
+            }
+            if (ct == null || ct.trim().isEmpty()) ct = "video/mp4";
+            head.append("Content-Type: ").append(ct).append("\r\n");
             head.append("Accept-Ranges: bytes\r\n");
             head.append("Connection: close\r\n\r\n");
             out.write(head.toString().getBytes());
             out.flush();
+            if ("HEAD".equals(method)) return;   // 电视投屏前常先发 HEAD 探长度，回体会被当成协议错
             InputStream body = c.getInputStream();
             long skip = upstreamPartial ? 0 : start;
             byte[] buf = new byte[16384];

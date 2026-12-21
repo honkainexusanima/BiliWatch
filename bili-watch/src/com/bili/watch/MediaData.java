@@ -46,27 +46,24 @@ public final class MediaData {
         if (stations == null && !triedStations) {
             triedStations = true;
             try {
-                String s = asset(c, "media/radio.json");
-                JSONObject o = new JSONObject(s);
-                JSONObject nm = o.optJSONObject("names");
-                if (nm != null) {
-                    java.util.Iterator<String> it = nm.keys();
-                    while (it.hasNext()) {
-                        String k = it.next();
-                        countries.put(k, nm.optString(k, k));
-                    }
-                }
-                JSONArray arr = o.optJSONArray("list");
+                // 紧凑文本格式（radio.txt 的每一行一个电台），比 JSON 省空间也更省内存：
+                // R1 头 + 「@国码\t国名」国家表 + 「名\t地址\t世界\t国码\t标签」
                 List<Station> out = new ArrayList<>();
-                for (int i = 0; arr != null && i < arr.length(); i++) {
-                    JSONArray a = arr.optJSONArray(i);
-                    if (a == null || a.length() < 2) continue;
+                for (String line : asset(c, "media/radio.txt").split("\n")) {
+                    if (line.isEmpty() || "R1".equals(line)) continue;
+                    if (line.charAt(0) == '@') {
+                        int p = line.indexOf('\t');
+                        if (p > 1) countries.put(line.substring(1, p), line.substring(p + 1));
+                        continue;
+                    }
+                    String[] f = line.split("\t", -1);
+                    if (f.length < 2) continue;
                     Station st = new Station();
-                    st.name = a.optString(0, "");
-                    st.url = a.optString(1, "");
-                    st.world = a.optInt(2, 0);
-                    st.country = a.optString(3, "");
-                    st.tags = a.optString(4, "");
+                    st.name = f[0];
+                    st.url = f[1];
+                    st.world = f.length > 2 ? toInt(f[2]) : 0;
+                    st.country = f.length > 3 ? f[3] : "";
+                    st.tags = f.length > 4 ? f[4] : "";
                     if (st.world == 0) st.where = st.tags.isEmpty() ? "国内" : lastTag(st.tags);
                     else st.where = countries.containsKey(st.country)
                             ? countries.get(st.country) : st.country;
@@ -85,19 +82,20 @@ public final class MediaData {
         if (channels == null && !triedChannels) {
             triedChannels = true;
             try {
-                JSONArray arr = new JSONArray(asset(c, "media/tv.json"));
+                // 紧凑文本：T1 头 + 「名\t分组\t标签\t源1 源2 …」（多个源用空格分隔）
                 List<Channel> out = new ArrayList<>();
-                for (int i = 0; i < arr.length(); i++) {
-                    JSONArray a = arr.optJSONArray(i);
-                    if (a == null || a.length() < 2) continue;
+                for (String line : asset(c, "media/tv.txt").split("\n")) {
+                    if (line.isEmpty() || "T1".equals(line)) continue;
+                    String[] f = line.split("\t", -1);
+                    if (f.length < 2) continue;
                     Channel ch = new Channel();
-                    ch.name = a.optString(0, "");
-                    ch.group = a.optInt(1, 0);
-                    ch.tags = a.optString(2, "");
-                    JSONArray us = a.optJSONArray(3);
-                    for (int k = 0; us != null && k < us.length(); k++) {
-                        String u = us.optString(k, "");
-                        if (!u.isEmpty()) ch.urls.add(u);
+                    ch.name = f[0];
+                    ch.group = toInt(f[1]);
+                    ch.tags = f.length > 2 ? f[2] : "";
+                    if (f.length > 3 && !f[3].isEmpty()) {
+                        for (String u : f[3].split(" ")) {
+                            if (!u.isEmpty()) ch.urls.add(u);
+                        }
                     }
                     if (!ch.name.isEmpty() && !ch.urls.isEmpty()) out.add(ch);
                 }
@@ -121,6 +119,14 @@ public final class MediaData {
     public static String countryName(String cc) {
         String v = countries.get(cc);
         return v == null || v.isEmpty() ? cc : v;
+    }
+
+    private static int toInt(String v) {
+        try {
+            return Integer.parseInt(v.trim());
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     private static String lastTag(String tags) {

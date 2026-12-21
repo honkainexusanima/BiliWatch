@@ -526,6 +526,9 @@ public class MainActivity extends Activity {
         subTv.setPadding(0, Ui.dp(this, 3), 0, 0);
         col.addView(subTv);
         card.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        card.addView(Ui.text(this, "账号 ›", 8.5f, Ui.ACCENT));
+        card.setOnClickListener(v -> startActivity(new Intent(this,
+                u.login ? AccountsActivity.class : LoginActivity.class)));
         list.addView(card, Cards.fullWidth(this, 2));
 
         if (!u.login) {
@@ -544,6 +547,18 @@ public class MainActivity extends Activity {
             stats.addView(fs, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             stats.addView(stat("硬币", String.valueOf(u.coin)), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             list.addView(stats, Cards.fullWidth(this, 6));
+
+            // 账号框入口：切换账号 / 签到，和菜单顶部账号框进的是同一个页面
+            LinearLayout quick = Ui.row(this);
+            TextView sw = Ui.accentButton(this, "账号切换");
+            sw.setOnClickListener(v -> startActivity(new Intent(this, AccountsActivity.class)));
+            quick.addView(sw, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+            TextView ck = Ui.accentButton(this, "账号签到");
+            LinearLayout.LayoutParams cklp = Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+            cklp.leftMargin = Ui.dp(this, 6);
+            ck.setOnClickListener(v -> startActivity(CheckinActivity.intent(this)));
+            quick.addView(ck, cklp);
+            list.addView(quick, Cards.fullWidth(this, 6));
         }
 
         LinearLayout menu = Ui.col(this);
