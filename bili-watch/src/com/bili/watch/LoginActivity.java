@@ -61,6 +61,9 @@ public class LoginActivity extends Activity {
         }
     };
 
+    /** 手机上是否已经点过确认：确认后码再过期就不要自动换码了。 */
+    private boolean seenConfirm;
+
     private final Runnable poll = new Runnable() {
         @Override
         public void run() {
@@ -79,8 +82,27 @@ public class LoginActivity extends Activity {
                             loadState();
                             return;
                         }
+                        if (code == 86090) seenConfirm = true;
                         status.setText(webQr ? BiliApi.webQrText(code) : BiliApi.tvCodeText(code));
                         if (code == 86038) {
+                            // 手机上确认得稍晚时，码会先过期而登录态其实已经生效：
+                            // 先探一次登录，别急着刷一张新码让人重扫
+                            if (BiliApi.loginNow()) {
+                                running = false;
+                                handler.removeCallbacks(tick);
+                                status.setText(Lang.t("登录成功"));
+                                ticker.setText(Lang.t("已写入，可在账号页切换"));
+                                refresh.setText(Lang.t("换一张"));
+                                Ui.toast(LoginActivity.this, "已登录：" + Prefs.get("active_name"));
+                                loadState();
+                                return;
+                            }
+                            if (seenConfirm) {
+                                running = false;
+                                ticker.setText(Lang.t("登录没完成，点「换一张」重扫"));
+                                status.setText(Lang.t("手机已确认，但没拿到登录态"));
+                                return;
+                            }
                             ticker.setText(Lang.t("已失效，换新二维码"));
                             newCode();
                             return;

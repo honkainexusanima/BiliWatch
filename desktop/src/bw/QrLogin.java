@@ -38,6 +38,8 @@ class QrLogin extends JDialog {
     private volatile int gen;
     private int left;
     private int auto = 0;
+    private volatile boolean scanned;   // 手机已经扫过
+    private volatile boolean confirmed; // 手机已经点过确认
     private Timer tick;
     private Thread poller;
 
@@ -122,6 +124,8 @@ class QrLogin extends JDialog {
         final int my = ++gen;
         polling = false;
         key = "";
+        scanned = false;
+        confirmed = false;
         status.setText("正在获取二维码…");
         tip.setText("");
         codeLabel.setText("");
@@ -195,49 +199,63 @@ class QrLogin extends JDialog {
     }
 
     private void startPoll(int my) {
-        if (poller != null && poller.isAlive()) return;
         polling = true;
-        poller = new Thread(() -> {
+        // 每张码单独一个线程；旧线程靠 gen 自然退出，不能再"看到旧线程还在就不开新的"，
+        // 否则换码之后没人轮询，只能等着倒计时再换一张。
+        Thread t = new Thread(() -> {
+            int errStreak = 0;
             while (polling && my == gen && isShowing()) {
                 int r;
                 try {
                     r = web ? BiliApi.webQrPoll(key) : BiliApi.tvPoll(key);
-                } catch (Throwable t) {
-                    sleep(2500);
+                    errStreak = 0;
+                } catch (Throwable e) {
+                    errStreak++;
+                    log("poll 异常(" + errStreak + ") " + e);
+                    if (errStreak >= 5) {
+                        java.awt.EventQueue.invokeLater(() -> {
+                            if (my != gen) return;
+                            status.setText("网络不太顺，点「换一张」重试");
+                            tip.setText(String.valueOf(e.getMessage()));
+                        });
+                        return;
+                    }
+                    sleep(1500);
                     continue;
                 }
-                if (r == 0) {
-                    java.awt.EventQueue.invokeLater(() -> {
-                        status.setText("登录成功");
-                        tick.stop();
-                    });
-                    try {
-                        com.bili.watch.Models.User u = BiliApi.nav();
-                        java.awt.EventQueue.invokeLater(() -> {
-                            tip.setText(u == null ? "" : "已登录：" + u.name);
-                            shell.refreshUser();
-                            dispose();
-                            owner.dispose();
-                        });
-                    } catch (Throwable ignored) {
-                        java.awt.EventQueue.invokeLater(() -> {
-                            shell.refreshUser();
-                            dispose();
-                            owner.dispose();
-                        });
-                    }
+                log("poll " + r + (web ? " web" : " tv"));
+                if (r == 0 || (r != 86038 && r != 86101 && r != 86090 && BiliApi.loginNow())) {
+                    // 兜底：接口报了个没见过的码，但会话其实已经登录了，就当成功
+                    success();
                     return;
                 }
                 if (r == 86090) {
+                    scanned = true;
+                    confirmed = true;
                     final int gl = gen;
                     java.awt.EventQueue.invokeLater(() -> {
-                        if (my == gl) status.setText("已扫码，请在手机上点「确认」");
+                        if (my == gl) {
+                            status.setText("已扫码，请在手机上点「确认」");
+                            tip.setText("点完确认这里会自动进，不用再扫码");
+                        }
                     });
                 } else if (r == 86038) {
+                    // 码过期：如果刚才已经扫码/确认过，先确认登录态是不是已经生效，
+                    // 生效就直接算成功，没生效才换码（这一步以前缺失，才会"确认完又出新码"）
+                    if (BiliApi.loginNow()) {
+                        success();
+                        return;
+                    }
+                    final boolean wasConfirm = confirmed;
                     java.awt.EventQueue.invokeLater(() -> {
                         if (my != gen) return;
                         polling = false;
                         tick.stop();
+                        if (wasConfirm) {
+                            status.setText("手机已确认，但没拿到登录态");
+                            tip.setText("点「换一张」重扫；仍不行就改用账号密码登录");
+                            return;
+                        }
                         if (auto < 2) {
                             auto++;
                             newCode(true);
@@ -249,13 +267,60 @@ class QrLogin extends JDialog {
                     return;
                 } else if (r == 86101) {
                     // 还没扫，继续等
+                } else if (r == -4) {
+                    // 已确认但解析不出 cookie：再看一次登录态
+                    if (BiliApi.loginNow()) {
+                        success();
+                        return;
+                    }
+                    java.awt.EventQueue.invokeLater(() -> {
+                        if (my != gen) return;
+                        polling = false;
+                        tick.stop();
+                        status.setText("登录信息没拿到");
+                        tip.setText("点「换一张」重扫一次");
+                    });
+                    return;
                 }
-                sleep(2000);
-                if (!web && r == 86101) sleep(1000);
+                sleep(web ? 1500 : 2000);
             }
         }, "qr-poll");
-        poller.setDaemon(true);
-        poller.start();
+        t.setDaemon(true);
+        poller = t;
+        t.start();
+    }
+
+    /** 登录成功：落盘、刷新主界面、关窗。 */
+    private void success() {
+        java.awt.EventQueue.invokeLater(() -> {
+            status.setText("登录成功");
+            tip.setText("");
+            if (tick != null) tick.stop();
+        });
+        polling = false;
+        try {
+            shell.refreshUser();
+        } catch (Throwable ignored) {
+        }
+        java.awt.EventQueue.invokeLater(() -> {
+            dispose();
+            owner.dispose();
+        });
+    }
+
+    /** 扫码过程写一行日志，方便下次直接看是哪一步断了。 */
+    private void log(String s) {
+        try {
+            java.nio.file.Path dir = java.nio.file.Paths.get(
+                    System.getProperty("bw.home", System.getProperty("user.dir")), "bw");
+            java.nio.file.Files.createDirectories(dir);
+            java.nio.file.Files.write(dir.resolve("qr.log"),
+                    (new java.text.SimpleDateFormat("MM-dd HH:mm:ss").format(new java.util.Date())
+                            + " " + s + System.lineSeparator()).getBytes("UTF-8"),
+                    java.nio.file.StandardOpenOption.CREATE,
+                    java.nio.file.StandardOpenOption.APPEND);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static void sleep(long ms) {

@@ -1143,22 +1143,52 @@ public final class BiliApi {
         java.util.Map<String, String> h = new java.util.HashMap<>();
         h.put("Referer", "https://www.bilibili.com/");
         h.put("Origin", "https://www.bilibili.com");
-        JSONObject r = Net.get(Net.PASSPORT + "/x/passport-login/web/qrcode/poll?qrcode_key="
-                + Net.enc(key) + "&source=main-fe-header", h);
+        JSONObject r;
+        try {
+            Net.captureCookies(true);
+            r = Net.get(Net.PASSPORT + "/x/passport-login/web/qrcode/poll?qrcode_key="
+                    + Net.enc(key) + "&source=main-fe-header", h);
+        } finally {
+            Net.captureCookies(false);
+        }
         int code = r.optInt("code", -1);
         if (code != 0) return code;
         JSONObject d = r.optJSONObject("data");
         if (d == null) return -1;
         int inner = d.optInt("code", -1);
-        if (inner != 0) return inner == 86038 ? 86038 : inner;
-        // 成功：cookie 在 data.url 的查询串里
-        String got = d.optString("url", "");
-        String sess = queryParam(got, "SESSDATA");
-        String jct = queryParam(got, "bili_jct");
-        String mid = queryParam(got, "DedeUserID");
-        String rt = d.optString("refresh_token", "");
-        if (!rt.isEmpty()) Prefs.set("refresh_token", rt);
-        if (sess.isEmpty() || mid.isEmpty()) return -4;
+        if (inner == 0) {
+            String got = d.optString("url", "");
+            String sess = queryParam(got, "SESSDATA");
+            String jct = queryParam(got, "bili_jct");
+            String mid = queryParam(got, "DedeUserID");
+            // 有的场景只在 Set-Cookie 里给，两路都收
+            if (sess.isEmpty()) sess = Net.jarCookie("SESSDATA");
+            if (jct.isEmpty()) jct = Net.jarCookie("bili_jct");
+            if (mid.isEmpty()) mid = Net.jarCookie("DedeUserID");
+            String rt = d.optString("refresh_token", "");
+            if (!rt.isEmpty()) Prefs.set("refresh_token", rt);
+            if (sess.isEmpty() || mid.isEmpty()) {
+                // 码已经确认过但解析不出登录态：先看接口是不是已经认我们了
+                return loginNow() ? 0 : -4;
+            }
+            saveLogin(sess, jct, mid);
+            return 0;
+        }
+        if (inner == 86038) {
+            // 手机上确认得太晚时，码会在下一次轮询前过期；这时登录态其实已经生效，
+            // 先探一次登录状态，别急着换码
+            try {
+                Net.captureCookies(false);
+            } catch (Throwable ignored) {
+            }
+            if (loginNow()) return 0;
+            return 86038;
+        }
+        return inner;
+    }
+
+    /** 用轮询响应里的 Cookie 落库，并记住账号。 */
+    private static void saveLogin(String sess, String jct, String mid) {
         Prefs.set("SESSDATA", Net.safe(sess));
         Prefs.set("bili_jct", Net.safe(jct));
         Prefs.set("DedeUserID", Net.safe(mid));
@@ -1175,7 +1205,22 @@ public final class BiliApi {
             Accounts.rememberCurrent();
         } catch (Throwable ignored) {
         }
-        return 0;
+    }
+
+    /** 当前是否已经是登录态（扫码确认后拿来做兜底判断）。 */
+    public static boolean loginNow() {
+        try {
+            Models.User u = nav();
+            if (u != null && u.login) {
+                try {
+                    Accounts.rememberCurrent();
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
     }
 
     /** 从 URL 查询串里取一个参数（已做 URL 解码）。 */

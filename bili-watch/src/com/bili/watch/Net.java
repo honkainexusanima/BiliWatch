@@ -37,6 +37,7 @@ public final class Net {
     private Net() {}
 
     public static void init() {
+        enableTls12();
         // 首次启动异步补一次设备指纹，失败不影响使用。
         Ui.bg(() -> {
             try {
@@ -44,6 +45,19 @@ public final class Net {
             } catch (Throwable ignored) {
             }
         });
+    }
+
+    /** 老系统（Android 4.x）默认不启用 TLS 1.2，B 站只收 1.2+，这里手动打开。 */
+    private static void enableTls12() {
+        try {
+            int sdk = android.os.Build.VERSION.SDK_INT;
+            if (sdk >= 9 && sdk < 21) {
+                javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLSv1.2");
+                sc.init(null, null, null);
+                javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(sc.getSocketFactory());
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 桌面端 UA：必须是真实存在的浏览器串，自造 UA（BiliWatch-Desktop 之类）会被 B 站风控。 */
@@ -275,6 +289,47 @@ public final class Net {
         }
     }
 
+    /* ---- 临时 Cookie 收集 ----
+       扫码登录成功后，服务端有两路把登录态交回来：poll 返回的 data.url 查询串，
+       以及同一个响应里的 Set-Cookie。以前只读前者，一旦前者给空（或格式变了）
+       就当作"没登录"，接着又把码判过期，于是界面刷出一张新二维码。 */
+    private static volatile boolean jarOn;
+    private static final java.util.LinkedHashMap<String, String> JAR =
+            new java.util.LinkedHashMap<>();
+
+    public static void captureCookies(boolean on) {
+        jarOn = on;
+        if (on) {
+            synchronized (JAR) {
+                JAR.clear();
+            }
+        }
+    }
+
+    public static String jarCookie(String name) {
+        synchronized (JAR) {
+            String v = JAR.get(name);
+            return v == null ? "" : v;
+        }
+    }
+
+    private static void eatCookie(String line) {
+        if (line == null) return;
+        int semi = line.indexOf(';');
+        String first = semi >= 0 ? line.substring(0, semi) : line;
+        int eq = first.indexOf('=');
+        if (eq <= 0) return;
+        String k = first.substring(0, eq).trim();
+        String v = first.substring(eq + 1).trim();
+        if (k.isEmpty() || v.isEmpty()) return;
+        if (v.length() > 1 && v.startsWith("\"") && v.endsWith("\"")) {
+            v = v.substring(1, v.length() - 1);
+        }
+        synchronized (JAR) {
+            JAR.put(k, v);
+        }
+    }
+
     public static JSONObject get(String url) throws IOException {
         return get(url, null);
     }
@@ -405,6 +460,17 @@ public final class Net {
             os.flush();
             os.close();
             int status = conn.getResponseCode();
+            if (jarOn) {
+                try {
+                    for (Map.Entry<String, java.util.List<String>> e
+                            : conn.getHeaderFields().entrySet()) {
+                        String k = e.getKey();
+                        if (k == null || !"set-cookie".equalsIgnoreCase(k)) continue;
+                        for (String v : e.getValue()) eatCookie(v);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
             InputStream is = status >= 400 ? conn.getErrorStream() : conn.getInputStream();
             String text = is == null ? "" : read(is, null);
             if (status >= 400) throw new IOException(friendly(status, text));

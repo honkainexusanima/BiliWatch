@@ -7,11 +7,11 @@ BT=$SDK/build-tools/33.0.2
 AJ=$SDK/platforms/android-33/android.jar
 export JAVA_HOME=$JDK
 export PATH=$JDK/bin:$BT:$PATH
-# 两种口味：默认常规版（minSdk 24 / Android 7.0+），--lite 为低安卓兼容版（minSdk 21 / Android 5.0+）
+# 两种口味：默认常规版（minSdk 24 / Android 7.0+），--lite 为低安卓兼容版（minSdk 19 / Android 4.4+）
 LITE=0
 for a in "$@"; do [ "$a" = "--lite" ] && LITE=1; done
 if [ "$LITE" = "1" ]; then
-  MIN_SDK=21; FLAVOR=lite; APK_NAME=BiliWatch-lite.apk; V1=true
+  MIN_SDK=19; FLAVOR=lite; APK_NAME=BiliWatch-lite.apk; V1=true
 else
   MIN_SDK=24; FLAVOR=regular; APK_NAME=BiliWatch.apk; V1=false
 fi

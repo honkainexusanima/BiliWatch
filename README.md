@@ -29,7 +29,7 @@ chmod +x build.sh   # 从网页/接口提交的文件不带执行位
 SDK=/path/to/sdk JDK=/path/to/jdk ./build.sh
 ```
 
-产物：`build/BiliWatch.apk`。
+产物：`build/BiliWatch.apk`（minSdk 24）；`build.sh --lite` 出 `build-lite/BiliWatch-lite.apk`（minSdk 19 / Android 4.4+）。
 
 ## 说明
 
