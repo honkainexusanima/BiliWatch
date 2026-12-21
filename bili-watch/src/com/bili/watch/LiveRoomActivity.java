@@ -139,6 +139,17 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         super.onResume();
         syncReserve();
         if (LiveReserve.count() > 0) LiveReserve.start(this);
+        // 从后台回来：关掉后台服务，画面接回去
+        try {
+            PlayService.stop(this);
+        } catch (Throwable ignored) {
+        }
+        if (mp != null && surface != null) {
+            try {
+                mp.setDisplay(surface.getHolder());
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private View build() {
@@ -464,7 +475,24 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        // 直播间也能后台听：画面摘下，声音继续，熄屏不断
+        try {
+            if (mp != null && mp.isPlaying()) {
+                try {
+                    mp.setDisplay(null);
+                } catch (Throwable ignored) {
+                }
+                PlayService.start(this, title == null || title.isEmpty() ? "直播间" : title, null, true);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
     protected void onDestroy() {
+        PlayService.stop(this);
         release();
         super.onDestroy();
     }

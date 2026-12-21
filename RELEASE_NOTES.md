@@ -1,3 +1,13 @@
+## 2.9.220
+
+- 所有媒体播放都能后台播：新增前台服务 `PlayService`（foregroundServiceType=mediaPlayback）+ MediaSession，切到别的应用、熄屏、锁屏都不停。
+- 视频类内容切后台自动把画面摘下（setSurface(null)），声音继续；回到前台把画面接回去继续看，不用重开。
+- 通知栏 / 锁屏变成标准媒体样式：上一集 / 暂停·继续 / 下一集 / 关闭，指令走 MediaController 打到播放会话，不会把播放器拽到前台。
+- 播放器被别的应用抢音频焦点（来电、别的播放器）时，后台通知同步成「已暂停」，恢复焦点后自动续播并刷新状态。
+- 直播间（LiveRoomActivity）同样支持：切后台摘画面继续听，回到前台接回画面，退出即停。
+- 「设置 → 播放 → 后台播放」默认改为开（老用户手动关过的保持关闭）。
+- 桌面版本就是窗口隐藏继续放（PlayerWindow 用 HIDE_ON_CLOSE + 小窗），本版同步版本号；自检 SELFTEST_OK。
+
 ## 2.9.219
 
 - 收音机 / 电视直播 / 在线音乐改成原生页面集成，丢弃原素材包的网页 UI（删掉 assets 里 watch-core.js、radio/tv/music 的 js+css+index.html 与 hls.min.js），界面统一走应用自己的玻璃皮肤与 240×320 布局。

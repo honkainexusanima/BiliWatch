@@ -107,6 +107,9 @@ public class PlayerActivity extends Activity {
     private boolean focusGained;
     private boolean resumeOnGain;
     private android.media.session.MediaSession session;
+    /** 后台播时把画面摘下，回前台再接上。 */
+    private boolean surfaceDetached;
+    private boolean bgUp;
     private android.content.BroadcastReceiver noisyRx;
     private final AudioManager.OnAudioFocusChangeListener focusL =
             new AudioManager.OnAudioFocusChangeListener() {
@@ -116,17 +119,21 @@ public class PlayerActivity extends Activity {
                         if (ch == AudioManager.AUDIOFOCUS_LOSS) {
                             resumeOnGain = false;
                             focusPause();
+                            // 被别的播放器抢走焦点：后台通知同步成"已暂停"，别显示还在放
+                            if (bgUp) showPlayNotif();
                         } else if (ch == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
                                 || ch == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
                             if (player != null && prepared && player.isPlaying()) {
                                 resumeOnGain = true;
                                 focusPause();
+                                if (bgUp) showPlayNotif();
                                 Ui.toast(PlayerActivity.this, "被其他声音打断，先暂停");
                             }
                         } else if (ch == AudioManager.AUDIOFOCUS_GAIN) {
                             if (resumeOnGain) {
                                 resumeOnGain = false;
                                 focusPlay();
+                                if (bgUp) showPlayNotif();
                             }
                         }
                     } catch (Throwable ignored) {
@@ -410,40 +417,27 @@ public class PlayerActivity extends Activity {
     }
 
     private void showPlayNotif() {
+        // 前台服务 + MediaSession：熄屏/切后台继续放，锁屏上能暂停、换集
         try {
-            android.app.NotificationManager nm =
-                    (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (nm == null) return;
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                nm.createNotificationChannel(new android.app.NotificationChannel(PLAY_CH,
-                        "后台播放", android.app.NotificationManager.IMPORTANCE_LOW));
-            }
-            Intent pause = backIntent().putExtra(EXTRA_CMD, "pause");
-            android.app.Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26
-                    ? new android.app.Notification.Builder(this, PLAY_CH)
-                    : new android.app.Notification.Builder(this);
-            b.setSmallIcon(android.R.drawable.ic_media_pause)
-                    .setContentTitle(title == null || title.isEmpty() ? "正在后台播放" : title)
-                    .setContentText("后台播放中 · 点一下回到播放器")
-                    .setContentIntent(flags(backIntent(), 11))
-                    .setOngoing(true)
-                    .addAction(android.R.drawable.ic_media_previous, "上一集",
-                            flags(backIntent().putExtra(EXTRA_CMD, "prev"), 13))
-                    .addAction(android.R.drawable.ic_media_pause, "暂停", flags(pause, 12))
-                    .addAction(android.R.drawable.ic_media_next, "下一集",
-                            flags(backIntent().putExtra(EXTRA_CMD, "next"), 14));
-            nm.notify(PLAY_ID, b.build());
+            boolean playing = player != null && prepared && player.isPlaying();
+            android.media.session.MediaSession.Token tok = session == null ? null : session.getSessionToken();
+            PlayService.start(this, title == null || title.isEmpty() ? "BiliWatch" : title, tok, playing);
         } catch (Throwable ignored) {
         }
     }
 
     private void cancelPlayNotif() {
         try {
+            PlayService.stop(this);
+        } catch (Throwable ignored) {
+        }
+        try {
             android.app.NotificationManager nm =
                     (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(PLAY_ID);
         } catch (Throwable ignored) {
         }
+        bgUp = false;
     }
 
     @Override
@@ -451,6 +445,13 @@ public class PlayerActivity extends Activity {
         super.onResume();
         if (ytMode) return;
         cancelPlayNotif();
+        if (surfaceDetached) {
+            surfaceDetached = false;
+            try {
+                if (player != null && surface != null) player.setSurface(surface);
+            } catch (Throwable ignored) {
+            }
+        }
         applyCmd();
     }
 
@@ -4561,9 +4562,22 @@ public class PlayerActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (Prefs.getBool("bg_play", false)) {
+        // 默认允许后台播：收音机、音乐、电视、普通视频一视同仁
+        if (Prefs.getBool("bg_play", true)) {
             try {
-                if (player != null && prepared && player.isPlaying()) showPlayNotif();
+                // 视频类内容切到后台就摘掉画面，声音继续，回到前台再接回去
+                if (!ytMode && player != null && prepared && player.isPlaying()) {
+                    if (!audioOnly && surfaceDetached) surfaceDetached = false;
+                    if (!audioOnly) {
+                        try {
+                            player.setSurface(null);
+                            surfaceDetached = true;
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    showPlayNotif();
+                    bgUp = true;
+                }
             } catch (Throwable ignored) {
             }
             return;
@@ -4575,6 +4589,7 @@ public class PlayerActivity extends Activity {
             } catch (Throwable ignored) {
             }
         }
+        cancelPlayNotif();
     }
 
     @Override

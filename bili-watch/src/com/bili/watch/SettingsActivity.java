@@ -345,7 +345,7 @@ public class SettingsActivity extends Activity {
                 v -> startActivity(new android.content.Intent(this, DockLayoutActivity.class))));
         out.add(it("播放", "画面模式", new String[]{"按比例适应", "拉伸铺满", "裁切铺满"}[Math.max(0, Math.min(2, Prefs.getInt("fit_mode", 0)))], v -> pickFit()));
         out.add(tg("播放", "播放时保持常亮", "keep_screen", true));
-        out.add(tg("播放", "后台播放", "bg_play", false));
+        out.add(tg("播放", "后台播放", "bg_play", true));
         out.add(tg("播放", "同步观看进度", "sync_history", true));
         out.add(tg("播放", "视频 AI 总结", "ai_summary", true));
         out.add(tg("隐私", "隐私模式（不记录观看）", "private_mode", false));
