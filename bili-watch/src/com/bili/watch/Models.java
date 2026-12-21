@@ -148,6 +148,8 @@ public final class Models {
         public java.util.List<String> pics = new java.util.ArrayList<>();
         /** 楼中楼预览（主接口自带，最多 3 条）。 */
         public java.util.List<Comment> subs = new java.util.ArrayList<>();
+        /** 自己发的（或刚发出还没进服务端列表的）。 */
+        public boolean mine;
     }
 
     /** 一条弹幕。 */

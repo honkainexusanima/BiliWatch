@@ -2128,20 +2128,19 @@ public final class BiliApi {
 
     /** 某个分组成员（tagid=0 是默认分组，-10 是特别关注）。 */
     public static List<Models.Item> tagMembers(long tagid, int pn) throws IOException {
-        try {
-            JSONObject r = Net.get(Net.API + "/x/relation/tag?tagid=" + tagid
-                    + "&pn=" + pn + "&ps=20");
-            if (r.optInt("code", -1) == 0) {
-                List<Models.Item> out = usersOf(data(r).optJSONArray("list"));
-                // 第一页空说明接口可能已下线，退回自己的关注列表按分组过滤；
-                // 后续页空就是真的到底了，不再多发一次请求。
-                if (!out.isEmpty() || pn > 1) return out;
-            }
-        } catch (Throwable ignored) {
+        JSONObject r = Net.get(Net.API + "/x/relation/tag?tagid=" + tagid
+                + "&pn=" + pn + "&ps=20");
+        int code = r.optInt("code", -1);
+        if (code != 0) throw new IOException(Net.codeMessage(code));
+        // 这个接口的 data 直接是成员数组（不是 {list:[...]}）；老代码按对象读，
+        // 每次都解析失败退到 followings，而 followings 的 tagid 参数 B 站早已忽略，
+        // 于是每个分组点进去都是「全部关注」。这里两种形状都认。
+        JSONArray arr = r.optJSONArray("data");
+        if (arr == null) {
+            JSONObject d = r.optJSONObject("data");
+            arr = d == null ? null : d.optJSONArray("list");
         }
-        long me = Prefs.getLong("active_mid", 0);
-        if (me <= 0) return new ArrayList<>();
-        return followings(me, pn, tagid);
+        return usersOf(arr);
     }
 
     /** 批量把用户放进某个分组（B 站这个接口是覆盖式：只保留传入的组）。 */
