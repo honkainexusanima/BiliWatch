@@ -209,7 +209,11 @@ public class TvActivity extends Activity {
     private void play(MediaData.Channel ch, int idx) {
         if (idx < 0 || idx >= ch.urls.size()) idx = 0;
         String url = ch.urls.get(idx);
-        startActivity(PlayerActivity.streamIntent(this, url, ch.name, "https://www.bilibili.com/"));
+        android.content.Intent i =
+                PlayerActivity.streamIntent(this, url, ch.name, "");
+        // 把同频道的全部源一起带过去：第一条播不了，播放器自己往下换
+        i.putExtra("stream_urls", ch.urls.toArray(new String[0]));
+        startActivity(i);
     }
 
     private String host(String u) {

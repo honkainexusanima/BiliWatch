@@ -3260,15 +3260,32 @@ public class PlayerActivity extends Activity {
     }
 
     private void attachLive(String url) {
+        attachLive(new String[]{url}, 0);
+    }
+
+    /** 多源直播：先在后台把主播放列表拆开挑一条能播的子清单，再交给系统播放器。 */
+    private void attachLive(final String[] sources, final int idx) {
+        final int at = Math.max(0, Math.min(idx, sources.length - 1));
+        final String raw = sources[at];
         releasePlayer();
+        if (titleTv != null && sources.length > 1) {
+            titleTv.setText(title + "  ·  源 " + (at + 1) + "/" + sources.length);
+        }
+        Ui.bg(() -> {
+            String ref = getIntent().getStringExtra("stream_referer");
+            if (ref == null) ref = "";
+            String url = LiveUrl.best(raw, ref);
+            final String u = url;
+            final String r = ref;
+            Ui.ui(() -> startLive(u, r, sources, at));
+        });
+    }
+
+    private void startLive(final String url, final String ref, final String[] sources, final int at) {
         try {
             player = new MediaPlayer();
-            java.util.Map<String, String> h = new java.util.HashMap<>();
-            h.put("User-Agent", Net.ua());
-            String ref = getIntent().getStringExtra("stream_referer");
-            if (ref == null || ref.isEmpty()) ref = "https://www.bilibili.com/";
-            h.put("Referer", ref);
-            player.setDataSource(this, android.net.Uri.parse(url), h);
+            player.setDataSource(this, android.net.Uri.parse(url),
+                    LiveUrl.liveHeaders(ref));
             if (surface != null) player.setSurface(surface);
             player.setOnPreparedListener(mp -> {
                 prepared = true;
@@ -3280,8 +3297,16 @@ public class PlayerActivity extends Activity {
                 handler.post(ticker);
             });
             player.setOnErrorListener((mp, what, extra) -> {
+                // 这条源挂了：同频道还有备用源就自动换，不用退出去重选
+                if (sources != null && at + 1 < sources.length) {
+                    Ui.toast(PlayerActivity.this, "源 " + (at + 1) + " 播不了，自动换源 " + (at + 2));
+                    attachLive(sources, at + 1);
+                    return true;
+                }
                 if (titleTv != null) titleTv.setText("直播源不可用");
-                Ui.toast(this, "这个直播源播不了，回上一页换个台");
+                Ui.toast(PlayerActivity.this, sources != null && sources.length > 1
+                        ? "这个频道的源都播不了，换一个台试试"
+                        : "这个直播源播不了，回上一页换个台");
                 return true;
             });
             player.setOnCompletionListener(mp -> {
@@ -3289,6 +3314,10 @@ public class PlayerActivity extends Activity {
             });
             player.prepareAsync();
         } catch (Throwable t) {
+            if (sources != null && at + 1 < sources.length) {
+                attachLive(sources, at + 1);
+                return;
+            }
             Ui.toast(this, "直播源打不开：" + (t.getMessage() == null ? "" : t.getMessage()));
         }
     }
@@ -3300,7 +3329,11 @@ public class PlayerActivity extends Activity {
         }
         String live = getIntent().getStringExtra("stream_url");
         if (live != null && !live.isEmpty()) {
-            attachLive(live);
+            String[] all = getIntent().getStringArrayExtra("stream_urls");
+            if (all == null || all.length == 0) {
+                all = new String[]{live};
+            }
+            attachLive(all, 0);
             return;
         }
         if (info == null || surface == null) return;
