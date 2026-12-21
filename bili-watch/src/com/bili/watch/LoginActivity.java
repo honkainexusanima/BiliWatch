@@ -37,6 +37,8 @@ public class LoginActivity extends Activity {
     private TextView ticker;
     private LinearLayout stateCard;
     private String authCode = "";
+    /** true = 网页扫码（默认），false = TV 扫码兜底。 */
+    private boolean webQr = true;
     private Bitmap lastQr;
     private long deadline = 0;
     private boolean running;
@@ -65,7 +67,7 @@ public class LoginActivity extends Activity {
             if (!running || authCode.isEmpty()) return;
             Ui.bg(() -> {
                 try {
-                    final int code = BiliApi.tvPoll(authCode);
+                    final int code = webQr ? BiliApi.webQrPoll(authCode) : BiliApi.tvPoll(authCode);
                     Ui.ui(() -> {
                         if (code == 0) {
                             running = false;
@@ -77,7 +79,7 @@ public class LoginActivity extends Activity {
                             loadState();
                             return;
                         }
-                        status.setText(BiliApi.tvCodeText(code));
+                        status.setText(webQr ? BiliApi.webQrText(code) : BiliApi.tvCodeText(code));
                         if (code == 86038) {
                             ticker.setText(Lang.t("已失效，换新二维码"));
                             newCode();
@@ -346,7 +348,20 @@ public class LoginActivity extends Activity {
         qrView.setImageDrawable(null);
         Ui.bg(() -> {
             try {
-                final String[] data = BiliApi.tvAuthCode();
+                String[] got = null;
+                boolean w = true;
+                try {
+                    got = BiliApi.webQrGenerate();
+                } catch (Throwable t) {
+                    got = null;
+                }
+                if (got == null) {
+                    w = false;
+                    got = BiliApi.tvAuthCode();
+                }
+                final String[] data = got;
+                final boolean qw = w;
+                webQr = qw;
                 final Bitmap bmp = qr(data[1]);
                 authCode = data[0];
                 lastQr = bmp;

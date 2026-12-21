@@ -2,31 +2,30 @@ package bw;
 
 import com.bili.watch.BiliApi;
 import com.bili.watch.Models;
-import com.bili.watch.Net;
 import com.bili.watch.Prefs;
+
+import io.nayuki.qrcodegen.QrCode;
 
 import javax.swing.BorderFactory;
 import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
-import javax.swing.JTextField;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Frame;
+import java.awt.image.BufferedImage;
 
-/** 登录：整段 Cookie 粘贴，或 TV 扫码（与手机同一条 BiliApi 链路）。 */
+/** 登录：扫码（默认）/ 粘贴 Cookie / TV 码兜底，三条路都落到同一套 Net 会话。 */
 class LoginDialog extends JDialog {
     private final Shell shell;
     private final JTextArea cookie = new JTextArea(6, 46);
     private final JLabel hint = U.label("", 12, U.SUB);
-    private final JTextField tvCode = new JTextField();
 
     LoginDialog(Shell shell) {
         super((Frame) null, "登录 BiliWatch", true);
@@ -39,8 +38,8 @@ class LoginDialog extends JDialog {
         JPanel top = U.col();
         top.add(U.bold("粘贴 Cookie", 16, U.TEXT));
         top.add(Box.createVerticalStrut(4));
-        top.add(U.wrap("在浏览器登录 bilibili.com → F12 → Network 里任意请求的 Cookie，整段粘进来即可；"
-                + "SESSDATA、bili_jct、DedeUserID 三个是关键。", 12, U.SUB));
+        top.add(U.wrap("扫码最省事；也可以从浏览器登录 bilibili.com → F12 → Network 任意请求的 Cookie 整段粘进来"
+                + "（SESSDATA / bili_jct / DedeUserID 三个是关键）。", 12, U.SUB));
         root.add(top, BorderLayout.NORTH);
 
         JPanel mid = U.col();
@@ -57,12 +56,12 @@ class LoginDialog extends JDialog {
 
         JPanel acts = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         acts.setOpaque(false);
-        JButton ok = U.accent("验证并保存");
+        JButton qr = U.accent("扫码登录");
+        qr.addActionListener(e -> new QrLogin(this, shell).open());
+        JButton ok = U.button("验证并保存");
         ok.addActionListener(e -> saveCookie());
-        JButton tv = U.button("扫码登录（TV 码）");
-        tv.addActionListener(e -> startTvLogin());
+        acts.add(qr);
         acts.add(ok);
-        acts.add(tv);
         mid.add(acts);
         mid.add(Box.createVerticalStrut(6));
         mid.add(hint);
@@ -71,6 +70,11 @@ class LoginDialog extends JDialog {
         add(root);
         pack();
         setLocationRelativeTo(shell);
+    }
+
+    /** 供冒烟截图用：直接打开扫码窗口。 */
+    void openQr() {
+        new QrLogin(this, shell).open();
     }
 
     private void saveCookie() {
@@ -103,7 +107,7 @@ class LoginDialog extends JDialog {
                     shell.refreshUser();
                     U.bg(() -> {
                         try {
-                            Net.ensureDevice();
+                            com.bili.watch.Net.ensureDevice();
                         } catch (Throwable ignored) {
                         }
                     });
@@ -114,98 +118,30 @@ class LoginDialog extends JDialog {
         });
     }
 
-    private void startTvLogin() {
-        hint.setText("正在申请登录码…");
-        U.bg(() -> {
-            String[] tv = null;
-            String err = null;
-            try {
-                tv = BiliApi.tvAuthCode();
-            } catch (Throwable t) {
-                err = t.getMessage();
-            }
-            final String[] got = tv;
-            final String e = err;
-            U.now(() -> {
-                if (got == null || got.length < 2) {
-                    hint.setText("申请失败：" + e);
-                    return;
-                }
-                String url = got[0];
-                String code = got[1];
-                tvCode.setText(code);
-                tvCode.setEditable(false);
-                tvCode.setFont(U.FB.deriveFont(18f));
-                tvCode.setHorizontalAlignment(JTextField.CENTER);
-                JDialog qr = new JDialog(LoginDialog.this, "扫码登录", false);
-                JPanel p = U.col();
-                p.setBackground(U.BG);
-                p.setBorder(BorderFactory.createEmptyBorder(16, 18, 16, 18));
-                p.add(U.bold("手机 B 站 → 扫一扫 → 登录", 15, U.TEXT));
-                p.add(Box.createVerticalStrut(6));
-                p.add(U.wrap("或浏览器打开下面的链接，输入下面的码确认：", 12, U.SUB));
-                p.add(Box.createVerticalStrut(6));
-                JTextField u2 = new JTextField(url);
-                u2.setEditable(false);
-                u2.setBackground(U.CARD);
-                u2.setForeground(U.ACCENT);
-                u2.setFont(U.F);
-                p.add(u2);
-                p.add(Box.createVerticalStrut(6));
-                p.add(tvCode);
-                p.add(Box.createVerticalStrut(8));
-                JLabel tip = U.label("等待确认…", 12, U.SUB);
-                p.add(tip);
-                JPanel rowp = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
-                rowp.setOpaque(false);
-                JButton open = U.button("浏览器打开");
-                open.addActionListener(e2 -> Shell.browse(url));
-                JButton copy = U.button("复制链接");
-                copy.addActionListener(e2 -> {
-                    java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
-                            .setContents(new java.awt.datatransfer.StringSelection(url), null);
-                    tip.setText("链接已复制");
-                });
-                rowp.add(open);
-                rowp.add(copy);
-                p.add(rowp);
-                qr.add(p);
-                qr.pack();
-                qr.setLocationRelativeTo(LoginDialog.this);
-                qr.setVisible(true);
-                pollTv(code, tip, qr);
-            });
-        });
-    }
-
-    private void pollTv(String code, JLabel tip, JDialog qr) {
-        U.bg(() -> {
-            for (int i = 0; i < 100; i++) {
-                try {
-                    int r = BiliApi.tvPoll(code);
-                    if (r == 0) {
-                        Models.User u = BiliApi.nav();
-                        final Models.User got = u;
-                        U.now(() -> {
-                            tip.setText("登录成功：" + (got == null ? "" : got.name));
-                            shell.refreshUser();
-                            qr.dispose();
-                            dispose();
-                        });
-                        return;
+    /** 把二维码内容画成图：白底、2 格静区、整数倍缩放，手机一扫就中。 */
+    static BufferedImage qrImage(String text, int target) {
+        try {
+            QrCode code = QrCode.encodeText(text, QrCode.Ecc.MEDIUM);
+            int quiet = 2;
+            int total = code.size + quiet * 2;
+            int scale = Math.max(1, target / total);
+            int px = total * scale;
+            BufferedImage img = new BufferedImage(px, px, BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = img.createGraphics();
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, px, px);
+            g.setColor(Color.BLACK);
+            for (int y = 0; y < code.size; y++) {
+                for (int x = 0; x < code.size; x++) {
+                    if (code.getModule(x, y)) {
+                        g.fillRect((x + quiet) * scale, (y + quiet) * scale, scale, scale);
                     }
-                    if (r == 86038) { // 二维码过期
-                        U.now(() -> tip.setText("登录码已过期，重新点「扫码登录」"));
-                        return;
-                    }
-                } catch (Throwable ignored) {
-                }
-                try {
-                    Thread.sleep(3000);
-                } catch (InterruptedException e) {
-                    return;
                 }
             }
-        });
+            g.dispose();
+            return img;
+        } catch (Throwable t) {
+            return null;
+        }
     }
 }

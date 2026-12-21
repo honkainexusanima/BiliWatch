@@ -88,6 +88,25 @@ public final class Main {
                     }
                 }).start();
             }
+            if ("--qrshot".equals(mode)) {
+                new Thread(() -> {
+                    try {
+                        Thread.sleep(1500);
+                        U.now(() -> {
+                            final LoginDialog d = new LoginDialog(shell);
+                            new Thread(() -> {
+                                try {
+                                    Thread.sleep(800);
+                                } catch (InterruptedException ignored) {
+                                }
+                                U.now(d::openQr);
+                            }).start();
+                            d.setVisible(true);
+                        });
+                    } catch (InterruptedException ignored) {
+                    }
+                }).start();
+            }
             if ("--smoke-login".equals(mode)) {
                 new Thread(() -> {
                     try {

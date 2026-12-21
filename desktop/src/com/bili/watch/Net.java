@@ -46,11 +46,44 @@ public final class Net {
         });
     }
 
+    /** 桌面端 UA：必须是真实存在的浏览器串，自造 UA（BiliWatch-Desktop 之类）会被 B 站风控。 */
+    private static final String UA_DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+            + " AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+    /** 当前跑在电脑（JVM）还是手机（Android 运行时）。 */
+    public static boolean desktop() {
+        try {
+            String v = System.getProperty("java.vm.vendor", "");
+            String n = System.getProperty("java.vm.name", "");
+            if (v != null && v.toLowerCase(java.util.Locale.ROOT).contains("android")) return false;
+            if (n != null && (n.toLowerCase(java.util.Locale.ROOT).contains("dalvik")
+                    || n.toLowerCase(java.util.Locale.ROOT).equals("art"))) return false;
+            return true;
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
     public static String ua() {
+        if (desktop()) return UA_DESKTOP;
         String model = Build.MODEL == null ? "Watch" : Build.MODEL.replaceAll("[^A-Za-z0-9._ -]", "");
         String chrome = Build.VERSION.SDK_INT >= 21 ? "103.0.5060.129" : "87.0.4280.141";
         return "Mozilla/5.0 (Linux; Android " + Build.VERSION.SDK_INT + "; " + model
                 + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/" + chrome + " Mobile Safari/537.36";
+    }
+
+    /** 指纹版本：UA 或取指纹方式变了就换一版，让老指纹自动作废。 */
+    private static final int FP_VER = 2;
+
+    /** UA / 指纹口径变了以后清掉旧 buvid，下次请求自动重新申请。 */
+    private static void migrateFingerprint() {
+        if (Prefs.getInt("fp_ver", 0) == FP_VER) return;
+        Prefs.remove("buvid3");
+        Prefs.remove("buvid4");
+        Prefs.remove("_uuid");
+        Prefs.remove("buvid_fp");
+        Prefs.remove("wbi_key");
+        Prefs.setInt("fp_ver", FP_VER);
     }
 
     /** 请求头值：去掉换行/控制字符，但保留空格（UA、Accept、Referer 都靠空格分隔）。 */
@@ -81,11 +114,12 @@ public final class Net {
     /** 没有 buvid3 时先补一张：B 站详情/评论/搜索在没有设备指纹时直接 412。 */
     private static void ensureDeviceQuiet(String url) {
         if (url == null) return;
+        migrateFingerprint();
         if (!url.contains("api.bilibili.com") && !url.contains("passport.bilibili.com")) return;
         if (!Prefs.get("buvid3").isEmpty()) return;
         if (Boolean.TRUE.equals(IN_ENSURE.get())) return;
         long last = Prefs.getLong("buvid_try", 0);
-        if (System.currentTimeMillis() - last < 60000) return;
+        if (System.currentTimeMillis() - last < 5000) return;
         Prefs.setLong("buvid_try", System.currentTimeMillis());
         IN_ENSURE.set(Boolean.TRUE);
         try {
@@ -110,6 +144,23 @@ public final class Net {
         if (!b4.isEmpty()) sb.append("buvid4=").append(b4).append("; ");
         String nut = safe(Prefs.get("b_nut"));
         if (!nut.isEmpty()) sb.append("b_nut=").append(nut).append("; ");
+        String uu = safe(Prefs.get("_uuid"));
+        if (!uu.isEmpty()) sb.append("_uuid=").append(uu).append("; ");
+        return sb.toString();
+    }
+
+    /** 生成一份 _uuid（B 站统计/风控认这个值，缺了老被拦）。 */
+    private static String newUuid() {
+        java.util.Random r = new java.util.Random();
+        StringBuilder sb = new StringBuilder();
+        String hex = "0123456789ABCDEF";
+        for (int i = 0; i < 32; i++) {
+            if (i == 8 || i == 12 || i == 16 || i == 20) sb.append('-');
+            if (i == 12) sb.append('4');
+            else if (i == 16) sb.append("89AB".charAt(r.nextInt(4)));
+            else sb.append(hex.charAt(r.nextInt(16)));
+        }
+        sb.append(Long.toString(System.currentTimeMillis()).substring(0, 5)).append("infoc");
         return sb.toString();
     }
 
@@ -147,16 +198,33 @@ public final class Net {
 
     /** 没有 buvid3 时向 finger/spi 申请一份，后面所有接口复用。 */
     public static synchronized void ensureDevice() throws IOException {
-        if (!Prefs.get("buvid3").isEmpty()) return;
-        Map<String, String> h = baseHeaders(WEB);
-        h.put("Cookie", cookie());
-        JSONObject r = exec(API + "/x/frontend/finger/spi", null, "GET", h);
-        JSONObject d = r.optJSONObject("data");
-        String b3 = d == null ? "" : d.optString("b_3", "");
-        if (b3.isEmpty()) return;
-        Prefs.set("buvid3", b3);
-        Prefs.set("buvid4", d.optString("b_4", ""));
+        if (Prefs.get("buvid3").isEmpty()) {
+            Map<String, String> h = baseHeaders(WEB);
+            h.put("Cookie", cookie());
+            JSONObject r = exec(API + "/x/frontend/finger/spi", null, "GET", h);
+            JSONObject d = r.optJSONObject("data");
+            String b3 = d == null ? "" : d.optString("b_3", "");
+            if (b3.isEmpty()) return;
+            Prefs.set("buvid3", b3);
+            Prefs.set("buvid4", d.optString("b_4", ""));
+            Prefs.set("b_nut", String.valueOf(System.currentTimeMillis() / 1000));
+        }
+        if (Prefs.get("_uuid").isEmpty()) Prefs.set("_uuid", newUuid());
+    }
+
+    /** 被风控时重拿一份设备指纹：老指纹/IP 被标记后，只换 cookie 没用，得换 buvid。 */
+    public static synchronized void refreshFingerprint() {
+        long last = Prefs.getLong("fp_refresh", 0);
+        if (System.currentTimeMillis() - last < 20000) return;
+        Prefs.setLong("fp_refresh", System.currentTimeMillis());
+        Prefs.remove("buvid3");
+        Prefs.remove("buvid4");
+        Prefs.remove("_uuid");
         Prefs.set("b_nut", String.valueOf(System.currentTimeMillis() / 1000));
+        try {
+            ensureDevice();
+        } catch (Throwable ignored) {
+        }
     }
 
     /** 只看 302 的 Location（b23.tv 短链展开用），拿不到返回空串。 */
@@ -217,22 +285,42 @@ public final class Net {
         Map<String, String> h = baseHeaders(WEB);
         if (extra != null) h.putAll(extra);
         IOException last = null;
+        boolean fpDone = false;
         for (int i = 0; i < 3; i++) {
             try {
                 return exec(url, null, "GET", h);
             } catch (IOException e) {
                 last = e;
+                // 412 / 风控：先换一份设备指纹再打一次，多半就通了
+                if (!fpDone && isRisk(e)) {
+                    fpDone = true;
+                    refreshFingerprint();
+                    h = baseHeaders(WEB);
+                    if (extra != null) h.putAll(extra);
+                    sleep(400L);
+                    continue;
+                }
                 // 4xx 是接口在拒绝我们（412 风控、403 未登录、404 已删），再重试只会更糟
                 if (!retryable(e) || i == 2) throw e;
-                try {
-                    Thread.sleep(150L * (i + 1));
-                } catch (InterruptedException ie) {
-                    Thread.currentThread().interrupt();
-                    throw e;
-                }
+                sleep(150L * (i + 1));
             }
         }
         throw last == null ? new IOException("网络错误") : last;
+    }
+
+    /** 这次失败是不是被风控拦了。 */
+    public static boolean isRisk(Throwable e) {
+        String m = e == null || e.getMessage() == null ? "" : e.getMessage();
+        return m.contains("风控") || m.contains("412") || m.contains("-352") || m.contains("-412");
+    }
+
+    private static void sleep(long ms) throws IOException {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException ie) {
+            Thread.currentThread().interrupt();
+            throw new IOException("已取消");
+        }
     }
 
     /** 只有网络层错误和 5xx/429 值得重试。 */
@@ -616,6 +704,15 @@ public final class Net {
             return URLEncoder.encode(v == null ? "" : v, "UTF-8");
         } catch (Throwable t) {
             return "";
+        }
+    }
+
+    public static String dec(String v) {
+        if (v == null || v.isEmpty()) return "";
+        try {
+            return java.net.URLDecoder.decode(v, "UTF-8");
+        } catch (Throwable t) {
+            return v;
         }
     }
 

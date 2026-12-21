@@ -595,7 +595,7 @@ public final class BiliApi {
         for (int t : tries) {
             String q = "?avid=" + aid + "&cid=" + cid + "&qn=" + t
                     + "&fnval=1&fnver=0&fourk=1&platform=pc&high_quality=1&gaia_source=pre-load&voice_balance=1";
-            JSONObject raw = Net.get(PLAYURL + q, uaFix());
+            JSONObject raw = playReq(q);
             Models.PlayInfo one = parsePlay(raw);
             if (qual == null && !one.qual.isEmpty()) qual = new java.util.ArrayList<>(one.qual);
             if (!one.url.isEmpty()) {
@@ -609,7 +609,7 @@ public final class BiliApi {
             for (int t : lows) {
                 String qh = "?avid=" + aid + "&cid=" + cid + "&qn=" + t
                         + "&fnval=0&fnver=0&platform=html5&high_quality=1";
-                Models.PlayInfo low = parsePlay(Net.get(PLAYURL + qh, uaFix()));
+                Models.PlayInfo low = parsePlay(playReq(qh));
                 if (qual == null && !low.qual.isEmpty()) qual = new java.util.ArrayList<>(low.qual);
                 if (!low.url.isEmpty()) {
                     info = low;
@@ -624,13 +624,25 @@ public final class BiliApi {
         return info;
     }
 
-    /** 取流接口对特殊机型 UA 会直接 -412，这里统一用常规手机 UA。 */
+    /** 取流请求：带 wbi 签名 + 设备一致 UA，遇到风控换指纹重打一次。 */
+    private static JSONObject playReq(String query) throws IOException {
+        String u = Net.sign(PLAYURL + query);
+        try {
+            return Net.get(u, uaFix());
+        } catch (IOException e) {
+            if (!Net.isRisk(e)) throw e;
+            Net.refreshFingerprint();
+            return Net.get(Net.sign(PLAYURL + query), uaFix());
+        }
+    }
+
+    /** 取流的请求头必须和本机 UA 一致：UA 与指纹对不上会被 -412 / 403。 */
     private static java.util.Map<String, String> uaFix() {
         java.util.Map<String, String> h = new java.util.HashMap<>();
-        h.put("User-Agent", "Mozilla/5.0 (Linux; Android 10; SM-G975F) AppleWebKit/537.36"
-                + " (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+        h.put("User-Agent", Net.ua());
         h.put("Referer", "https://www.bilibili.com/");
-        // 不能把 Cookie 覆盖成空：登录态丢了会只拿到匿名画质，还会少 buvid3 被防盗链卡
+        h.put("Origin", "https://www.bilibili.com");
+        // Cookie 由 Net 统一带上（含 SESSDATA 与 buvid），这里不要覆盖
         return h;
     }
 
@@ -1110,6 +1122,77 @@ public final class BiliApi {
         return 0;
     }
 
+    /* ---------------- 网页扫码登录（手机 B 站扫一扫直接确认，不依赖 TV appkey） ---------------- */
+
+    /** 申请网页登录二维码：返回 [qrcode_key, 扫码内容]。 */
+    public static String[] webQrGenerate() throws IOException {
+        java.util.Map<String, String> h = new java.util.HashMap<>();
+        h.put("Referer", "https://www.bilibili.com/");
+        h.put("Origin", "https://www.bilibili.com");
+        JSONObject r = Net.get(Net.PASSPORT + "/x/passport-login/web/qrcode/generate"
+                + "?source=main-fe-header", h);
+        JSONObject d = data(r);
+        String key = d.optString("qrcode_key", "");
+        String url = d.optString("url", "");
+        if (key.isEmpty() || url.isEmpty()) throw new IOException("二维码数据为空");
+        return new String[]{key, url};
+    }
+
+    /** 轮询网页登录：0 成功并写入 Cookie；86101 未扫码；86090 已扫码待确认；86038 已过期。 */
+    public static int webQrPoll(String key) throws IOException {
+        java.util.Map<String, String> h = new java.util.HashMap<>();
+        h.put("Referer", "https://www.bilibili.com/");
+        h.put("Origin", "https://www.bilibili.com");
+        JSONObject r = Net.get(Net.PASSPORT + "/x/passport-login/web/qrcode/poll?qrcode_key="
+                + Net.enc(key) + "&source=main-fe-header", h);
+        int code = r.optInt("code", -1);
+        if (code != 0) return code;
+        JSONObject d = r.optJSONObject("data");
+        if (d == null) return -1;
+        int inner = d.optInt("code", -1);
+        if (inner != 0) return inner == 86038 ? 86038 : inner;
+        // 成功：cookie 在 data.url 的查询串里
+        String got = d.optString("url", "");
+        String sess = queryParam(got, "SESSDATA");
+        String jct = queryParam(got, "bili_jct");
+        String mid = queryParam(got, "DedeUserID");
+        String rt = d.optString("refresh_token", "");
+        if (!rt.isEmpty()) Prefs.set("refresh_token", rt);
+        if (sess.isEmpty() || mid.isEmpty()) return -4;
+        Prefs.set("SESSDATA", Net.safe(sess));
+        Prefs.set("bili_jct", Net.safe(jct));
+        Prefs.set("DedeUserID", Net.safe(mid));
+        Prefs.remove("access_key");
+        try {
+            Models.User u = nav();
+            if (u.login) {
+                Prefs.set("active_name", u.name);
+                Prefs.set("active_avatar", u.face);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Accounts.rememberCurrent();
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
+    /** 从 URL 查询串里取一个参数（已做 URL 解码）。 */
+    private static String queryParam(String url, String name) {
+        if (url == null || url.isEmpty()) return "";
+        int q = url.indexOf('?');
+        if (q < 0) return "";
+        String qs = url.substring(q + 1);
+        for (String kv : qs.split("&")) {
+            int eq = kv.indexOf('=');
+            if (eq <= 0) continue;
+            if (!kv.substring(0, eq).equals(name)) continue;
+            return Net.dec(kv.substring(eq + 1));
+        }
+        return "";
+    }
+
     /** 服务端注销当前 Cookie，再清本地会话；网络失败也一定清本地。 */
     public static void logout() {
         try {
@@ -1151,13 +1234,24 @@ public final class BiliApi {
         return sb.toString();
     }
 
-    public static String tvCodeText(int code) {
-        switch (code) {
+    public static String tvCodeText(int code) {        switch (code) {
             case 86101: return "已扫码，请在手机上点确认";
             case 86090: return "已扫码，请在手机上点确认";
             case 86038: return "二维码已失效，请刷新";
             case 86039: return "等待手机端扫码";
             case -101: return "账号未登录";
+            default: return "登录状态异常（" + code + "）";
+        }
+    }
+
+    /** 网页扫码的状态文案（86101 在这里是「还没扫」，与 TV 码相反）。 */
+    public static String webQrText(int code) {
+        switch (code) {
+            case 86101: return "等待手机扫码";
+            case 86090: return "已扫码，请在手机上点确认";
+            case 86038: return "二维码已失效，请刷新";
+            case -101: return "账号未登录";
+            case -4: return "登录信息不完整，重扫一次";
             default: return "登录状态异常（" + code + "）";
         }
     }
