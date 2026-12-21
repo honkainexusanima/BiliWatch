@@ -1,4 +1,0 @@
-#!/bin/sh
-DIR=$(cd "$(dirname "$0")/.." && pwd)
-JVM="-Xms16m -Xmx192m -Xss512k -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:ReservedCodeCacheSize=32m -XX:MaxMetaspaceSize=96m -XX:CompressedClassSpaceSize=32m"
-exec "$DIR/runtime/bin/java" $JVM -Xdock:name=BiliWatch -Dbw.home="$HOME/Library/Application Support/BiliWatch" -Dfile.encoding=UTF-8 -jar "$DIR/Java/BiliWatch.jar" "$@"

@@ -6,3 +6,6 @@ assets/accounts.json
 *.jks
 *.keystore
 .private/
+desktop/.cache/
+desktop/dist/
+desktop/dist-b*/

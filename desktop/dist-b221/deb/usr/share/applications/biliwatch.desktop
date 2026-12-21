@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=BiliWatch
-Comment=Bilibili client
-Exec=biliwatch %u
-Icon=biliwatch
-Terminal=false
-Categories=AudioVideo;Video;
-MimeType=x-scheme-handler/biliwatch;
