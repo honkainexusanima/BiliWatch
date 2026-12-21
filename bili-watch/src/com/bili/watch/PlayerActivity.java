@@ -40,6 +40,8 @@ import java.util.Map;
 public class PlayerActivity extends Activity {
     /** YouTube 模式仍复用本播放页外壳，只把画面换成官方 IFrame Player。 */
     private boolean ytMode;
+    /** 非空表示这是直播/串流模式，走系统播放器，不碰 B 站接口。 */
+    private String liveUrl;
     private FrameLayout frame;
     private TextureView texture;
     private ImageView coverView;
@@ -483,6 +485,8 @@ public class PlayerActivity extends Activity {
         graphVersion = getIntent().getLongExtra("graph", 0);
         edgeId = getIntent().getLongExtra("edge", 0);
         fromLocal = getIntent().hasExtra("local_uri");
+        liveUrl = getIntent().getStringExtra("stream_url");
+        if (liveUrl != null && liveUrl.isEmpty()) liveUrl = null;
         skipStart = Prefs.getInt("skip_start", 0);
         skipEnd = Prefs.getInt("skip_end", 0);
         setContentView(build());
@@ -2591,6 +2595,11 @@ public class PlayerActivity extends Activity {
             openLocalExtras();
             return;
         }
+        if (liveUrl != null) {
+            // 直播模式：画面由 attach() 交给系统播放器，这里不需要再取流
+            if (titleTv != null && title != null) titleTv.setText(Ui.ellipsis(title, 24));
+            return;
+        }
         if (aid == 0 || cid == 0) {
             Ui.toast(this, "缺少视频参数");
             finish();
@@ -3234,9 +3243,57 @@ public class PlayerActivity extends Activity {
         }
     }
 
+    /** 直播/串流入口：电视直播、网络电视台直接丢给系统播放器（原生支持 HLS）。 */
+    public static android.content.Intent streamIntent(android.content.Context c, String url, String name) {
+        android.content.Intent i = new android.content.Intent(c, PlayerActivity.class);
+        i.putExtra("stream_url", url);
+        i.putExtra("title", name == null ? "直播" : name);
+        return i;
+    }
+
+    private void attachLive(String url) {
+        releasePlayer();
+        try {
+            player = new MediaPlayer();
+            java.util.Map<String, String> h = new java.util.HashMap<>();
+            h.put("User-Agent", Net.ua());
+            try {
+                h.put("Referer", "https://www.bilibili.com/");
+            } catch (Throwable ignored) {
+            }
+            player.setDataSource(this, android.net.Uri.parse(url), h);
+            if (surface != null) player.setSurface(surface);
+            player.setOnPreparedListener(mp -> {
+                prepared = true;
+                if (coverView != null) coverView.setVisibility(View.GONE);
+                mp.start();
+                if (playTv != null) setPlayGlyph(true);
+                fitVideo();
+                applyAudioOnly();
+                handler.post(ticker);
+            });
+            player.setOnErrorListener((mp, what, extra) -> {
+                if (titleTv != null) titleTv.setText("直播源不可用");
+                Ui.toast(this, "这个直播源播不了，回上一页换个台");
+                return true;
+            });
+            player.setOnCompletionListener(mp -> {
+                if (playTv != null) setPlayGlyph(false);
+            });
+            player.prepareAsync();
+        } catch (Throwable t) {
+            Ui.toast(this, "直播源打不开：" + (t.getMessage() == null ? "" : t.getMessage()));
+        }
+    }
+
     private void attach() {
         if (fromLocal) {
             attachLocal(getIntent().getStringExtra("local_uri"));
+            return;
+        }
+        String live = getIntent().getStringExtra("stream_url");
+        if (live != null && !live.isEmpty()) {
+            attachLive(live);
             return;
         }
         if (info == null || surface == null) return;

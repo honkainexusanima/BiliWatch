@@ -29,6 +29,11 @@
 <script src="tv/watch-tv.js"></script>
 <script>
 (function(){
+  /* 安卓壳里由 MediaActivity 注入 BwHost.play，直播交给系统播放器 */
+  window.BwNativePlay=function(u,n){
+    try{if(window.BwHost&&window.BwHost.play)return !!window.BwHost.play(u,n||'');}catch(e){}
+    return false;
+  };
   window.bwOpen=function(m){
     try{
       if(m==='radio')WatchRadio.open();

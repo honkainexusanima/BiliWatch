@@ -7,6 +7,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
@@ -92,6 +93,8 @@ public class MediaActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient());
+        // 电视直播交给系统播放器（MediaPlayer 原生吃 HLS），页面里就不用再带 hls.js
+        web.addJavascriptInterface(new Host(), "BwHost");
         holder.addView(web, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         page.addView(holder, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -102,6 +105,22 @@ public class MediaActivity extends Activity {
         // 播媒体时别让屏幕黑掉
         root.setKeepScreenOn(true);
         return root;
+    }
+
+    /** 页面可调用的原生桥：只开一个播放入口。 */
+    private class Host {
+        @JavascriptInterface
+        public boolean play(final String url, final String name) {
+            if (url == null || url.isEmpty()) return false;
+            runOnUiThread(() -> {
+                try {
+                    startActivity(PlayerActivity.streamIntent(MediaActivity.this, url, name));
+                } catch (Throwable t) {
+                    Ui.toast(MediaActivity.this, "打不开播放器");
+                }
+            });
+            return true;
+        }
     }
 
     private TextView tab(LinearLayout row, String label, final String key) {
