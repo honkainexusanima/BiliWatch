@@ -36,9 +36,16 @@ public final class MediaData {
 
     private static List<Station> stations;
     private static List<Channel> channels;
-    /** 豆包 CDN 上的媒体表（换源只改这两个地址对应的文件，不用发版）。 */
-    public static final String RADIO_URL = "https://aka.doubaocdn.com/s/IamwgpwEVO";
-    public static final String TV_URL = "https://aka.doubaocdn.com/s/nWKZOkhPNn";
+    /**
+     * 媒体表来源：豆包 CDN 为主，GitHub 原始文件为备（CDN 换源后 GitHub 上那份可以随时改，
+     * 备线命中就不用发版）。两个都拿不到才退回安装包里的 assets/media。
+     */
+    public static final String[] RADIO_URLS = {
+            "https://aka.doubaocdn.com/s/XjkTEB809t",
+            "https://raw.githubusercontent.com/honkainexusanima/BiliWatch/main/bili-watch/media/radio.txt"};
+    public static final String[] TV_URLS = {
+            "https://aka.doubaocdn.com/s/U6tgKyxpiw",
+            "https://raw.githubusercontent.com/honkainexusanima/BiliWatch/main/bili-watch/media/tv.txt"};
     private static final long TTL = 7L * 24 * 3600 * 1000;
 
     private static Map<String, String> countries = new LinkedHashMap<>();
@@ -56,7 +63,7 @@ public final class MediaData {
                 // 紧凑文本格式（radio.txt 的每一行一个电台），比 JSON 省空间也更省内存：
                 // R1 头 + 「@国码\t国名」国家表 + 「名\t地址\t世界\t国码\t标签」
                 List<Station> out = new ArrayList<>();
-                for (String line : table(c, "radio.txt", RADIO_URL).split("\n")) {
+                for (String line : table(c, "radio.txt", RADIO_URLS).split("\n")) {
                     if (line.isEmpty() || "R1".equals(line)) continue;
                     if (line.charAt(0) == '@') {
                         int p = line.indexOf('\t');
@@ -91,7 +98,7 @@ public final class MediaData {
             try {
                 // 紧凑文本：T1 头 + 「名\t分组\t标签\t源1 源2 …」（多个源用空格分隔）
                 List<Channel> out = new ArrayList<>();
-                for (String line : table(c, "tv.txt", TV_URL).split("\n")) {
+                for (String line : table(c, "tv.txt", TV_URLS).split("\n")) {
                     if (line.isEmpty() || "T1".equals(line)) continue;
                     String[] f = line.split("\t", -1);
                     if (f.length < 2) continue;
@@ -152,13 +159,13 @@ public final class MediaData {
      * 取一张表：优先本地缓存，其次联网下载（豆包 CDN），都没有再退回安装包里的旧副本。
      * 缓存过期只在后台补更新，不挡当前这次读取。
      */
-    private static String table(Context c, String name, String url) {
+    private static String table(Context c, String name, String[] urls) {
         java.io.File f = cacheFile(c, name);
         String body = null;
         if (f.exists() && f.length() > 512) body = read(f);
         boolean mainThread = android.os.Looper.myLooper() == android.os.Looper.getMainLooper();
         if ((body == null || body.length() < 512) && !mainThread) {
-            body = download(url);
+            body = downloadAny(urls);
             if (body != null && body.length() > 512) write(f, body);
         }
         if (body == null || body.length() < 512) {
@@ -174,7 +181,7 @@ public final class MediaData {
         final Context app = c.getApplicationContext();
         if (age > TTL && !stale.isEmpty()) {
             Thread t = new Thread(() -> {
-                String fresh = download(url);
+                String fresh = downloadAny(urls);
                 if (fresh != null && fresh.length() > 512 && !fresh.equals(stale)) {
                     write(cacheFile(app, name), fresh);
                 }
@@ -219,15 +226,25 @@ public final class MediaData {
     public static boolean refresh(Context c) {
         boolean ok = false;
         String[] names = {"radio.txt", "tv.txt"};
-        String[] urls = {RADIO_URL, TV_URL};
+        String[][] urls = {RADIO_URLS, TV_URLS};
         for (int i = 0; i < names.length; i++) {
-            String b = download(urls[i]);
+            String b = downloadAny(urls[i]);
             if (b != null && b.length() > 512) {
                 write(cacheFile(c, names[i]), b);
                 ok = true;
             }
         }
         return ok;
+    }
+
+    /** 依次试候选源，取第一个像样的。 */
+    private static String downloadAny(String[] urls) {
+        for (String u : urls) {
+            if (u == null || u.isEmpty()) continue;
+            String b = download(u);
+            if (b != null && b.length() > 512) return b;
+        }
+        return null;
     }
 
     private static String download(String url) {
