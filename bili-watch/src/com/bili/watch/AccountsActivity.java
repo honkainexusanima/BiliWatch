@@ -201,6 +201,7 @@ public class AccountsActivity extends Activity {
 
         acctBox.addView(button("全部账号签到",
                 v -> startActivity(CheckinActivity.intent(this))));
+        acctBox.addView(button("一键互关（已关注跳过）", v -> confirmMutualFollow()));
         acctBox.addView(Cards.section(this, "登录与导入"));
         acctBox.addView(button("登录中心",
                 v -> startActivity(new Intent(this, LoginActivity.class))));
@@ -499,6 +500,65 @@ public class AccountsActivity extends Activity {
             n++;
         }
         return box;
+    }
+
+    /** 账号之间互相关注：只补没关注的，逐对限速，可中途取消。 */
+    private void confirmMutualFollow() {
+        final List<Accounts.Account> all = Accounts.list();
+        int n = 0;
+        for (Accounts.Account a : all) if (a.mid > 0 && a.cookies != null && !a.cookies.isEmpty()) n++;
+        if (n < 2) {
+            Ui.toast(this, "至少要有 2 个已登录账号");
+            return;
+        }
+        final int total = n * (n - 1);
+        new AlertDialog.Builder(this)
+                .setTitle("一键互关")
+                .setMessage("共 " + n + " 个已登录账号，需要判断 " + total + " 对关系。\n"
+                        + "已经关注（含互关）的会跳过，只关注没关注的。\n"
+                        + "逐对之间有约 1 秒间隔，耗时约 " + Math.max(1, total) + " 秒，可随时取消。")
+                .setPositiveButton("开始", (d, w) -> startMutualFollow())
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void startMutualFollow() {
+        final TextView msg = Ui.text(this, "准备中…", 9.5f, Ui.TEXT);
+        msg.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        final boolean[] stop = {false};
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("互关中")
+                .setView(msg)
+                .setNegativeButton("中断", (d, w) -> stop[0] = true)
+                .setCancelable(false)
+                .create();
+        dlg.show();
+        final long[] last = {0};
+        new Thread(() -> {
+            MutualFollow.Result r = MutualFollow.run(new MutualFollow.Progress() {
+                @Override
+                public void onProgress(String line, int done, int total) {
+                    if (System.currentTimeMillis() - last[0] < 260 && done < total) return;
+                    last[0] = System.currentTimeMillis();
+                    final String s = done + "/" + total + "\n" + line;
+                    Ui.ui(() -> msg.setText(s));
+                }
+
+                @Override
+                public boolean cancelled() {
+                    return stop[0];
+                }
+            });
+            Ui.ui(() -> {
+                if (dlg.isShowing()) dlg.dismiss();
+                new AlertDialog.Builder(this)
+                        .setTitle("互关完成")
+                        .setMessage(r.summary())
+                        .setPositiveButton("好", null)
+                        .show();
+                render();
+            });
+        }, "mutual-follow").start();
     }
 
     private View button(String text, View.OnClickListener click) {
