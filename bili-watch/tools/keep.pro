@@ -11,10 +11,6 @@
 -overloadaggressively
 -allowaccessmodification
 -mergeinterfacesaggressively
--assumenosideeffects class android.util.Log {
-    public static *** d(...);
-    public static *** v(...);
-    public static *** i(...);
-    public static *** w(...);
-    public static *** e(...);
-}
+-assumenosideeffects class android.util.Log { public static *** *(**); }
+-assumenosideeffects class java.lang.Throwable { public void printStackTrace(); }
+-assumenosideeffects class java.io.PrintStream { public void println(...); public void print(...); }

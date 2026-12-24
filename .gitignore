@@ -9,3 +9,5 @@ assets/accounts.json
 desktop/.cache/
 desktop/dist/
 desktop/dist-b*/
+bili-watch/tools/r8-9.6.3.jar
+bili-watch/tools/.cache/

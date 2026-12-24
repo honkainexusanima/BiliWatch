@@ -382,7 +382,7 @@ class SettingsPanel extends JPanel {
 
     private JPanel aboutRow() {
         JPanel box = U.col();
-        box.add(U.wrap("BiliWatch 桌面版 2.9.235（versionCode 265）\n演"
+        box.add(U.wrap("BiliWatch 桌面版 2.9.236（versionCode 266）\n演"
                 + "与手机端共用同一套核心：Net（WBI 签名、Cookie、设备指纹）、BiliApi（全部接口）、Models。\n"
                 + "界面为 Swing 重写；播放器用 mpv 内核，可当系统音乐/视频播放器用。\n"
                 + "非官方客户端，仅使用账号自己的 Cookie 与公开接口。", 12, U.SUB));

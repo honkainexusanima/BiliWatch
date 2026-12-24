@@ -42,9 +42,21 @@ if ! javac -g:none -source 8 -target 8 -encoding UTF-8 -bootclasspath "$AJ:$BT/c
   cat "$OUT/javac.log"; echo "COMPILE FAILED"; exit 1
 fi
 cat "$OUT/javac.log"
-echo "[4/6] d8"
+echo "[4/6] R8"
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
-"$JAVA_HOME/bin/java" -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 \
+# 优先用独立新版 R8（比 build-tools 里那个 3.3 收得更狠：类合并/更彻底的内联），没有就退回 d8.jar 里的
+R8JAR=$ROOT/tools/r8-9.6.3.jar
+if [ ! -s "$R8JAR" ]; then
+  R8JAR=$ROOT/tools/.cache/r8-9.6.3.jar
+  if [ ! -s "$R8JAR" ]; then
+    mkdir -p "$ROOT/tools/.cache"
+    curl -fsSL -m 180 -o "$R8JAR" \
+      https://dl.google.com/dl/android/maven2/com/android/tools/r8/9.6.3/r8-9.6.3.jar || rm -f "$R8JAR"
+  fi
+  [ -s "$R8JAR" ] || R8JAR=$BT/lib/d8.jar
+fi
+echo "     R8 = $R8JAR"
+"$JAVA_HOME/bin/java" -Xmx1g -cp "$R8JAR" com.android.tools.r8.R8 \
   --release --min-api $MIN_SDK --lib "$AJ" --pg-conf "$ROOT/tools/keep.pro" \
   --output "$OUT/dex" @"$OUT/classes.txt" 
 echo "[4.5/6] slim dex (drop debug info)"

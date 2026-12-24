@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 三个 activity 各自的图标跟主图标是同一张，做成别名，不重复打包三份 -->
+<resources>
+    <item name="ic_icon_dark" type="drawable">@drawable/ic_launcher</item>
+    <item name="ic_icon_ice" type="drawable">@drawable/ic_launcher</item>
+    <item name="ic_icon_mono" type="drawable">@drawable/ic_launcher</item>
+</resources>
