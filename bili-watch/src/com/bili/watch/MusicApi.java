@@ -381,6 +381,63 @@ public final class MusicApi {
     }
 
 
+    /* ---------------- 榜单 ---------------- */
+
+    public static final int TOP_HOT = 0, TOP_NEW = 1, TOP_SOAR = 2, TOP_ORIGIN = 3, TOP_ELEC = 4;
+    public static final String[] TOP_NAMES = {"热歌榜", "新歌榜", "飙升榜", "原创榜", "电音榜"};
+    private static final long[] TOP_IDS = {3778678L, 3779629L, 19723756L, 2884035L, 1978921795L};
+
+    /** 网易云官方榜单（免登录），取前 50 首。 */
+    public static List<Song> toplist(int which) throws IOException {
+        int w = Math.max(0, Math.min(which, TOP_IDS.length - 1));
+        String u = "https://music.163.com/api/playlist/detail?id=" + TOP_IDS[w] + "&n=100&s=0";
+        JSONObject r = Net.get(u, h("https://music.163.com/"));
+        JSONObject res = r.optJSONObject("result");
+        JSONArray arr = res == null ? null : res.optJSONArray("tracks");
+        List<Song> out = new ArrayList<>();
+        for (int i = 0; arr != null && i < arr.length() && out.size() < 50; i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            Song s = new Song();
+            s.source = NETEASE;
+            s.title = o.optString("name", "");
+            s.id = String.valueOf(o.optLong("id", 0));
+            JSONArray as = o.optJSONArray("artists");
+            if (as == null) as = o.optJSONArray("ar");
+            StringBuilder sb = new StringBuilder();
+            for (int k = 0; as != null && k < as.length(); k++) {
+                JSONObject a = as.optJSONObject(k);
+                if (a == null) continue;
+                if (sb.length() > 0) sb.append('/');
+                sb.append(a.optString("name", ""));
+            }
+            s.artist = sb.toString();
+            if (as != null && as.length() > 0) {
+                JSONObject a0 = as.optJSONObject(0);
+                if (a0 != null) s.artistId = String.valueOf(a0.optLong("id", 0));
+            }
+            s.dur = o.optInt("duration", 0) / 1000;
+            JSONObject al = o.optJSONObject("album");
+            if (al == null) al = o.optJSONObject("al");
+            if (al != null) {
+                s.album = al.optString("name", "");
+                s.cover = al.optString("picUrl", "");
+            }
+            if (!s.title.isEmpty() && !"0".equals(s.id)) out.add(s);
+        }
+        return out;
+    }
+
+    /** 播放时该带哪个 Referer，防各站防盗链。 */
+    public static String refererOf(String url) {
+        if (url == null) return null;
+        if (url.contains("163.com")) return "https://music.163.com/";
+        if (url.contains("qq.com")) return "https://y.qq.com/";
+        if (url.contains("kugou")) return "https://www.kugou.com/";
+        if (url.contains("bilibili")) return "https://www.bilibili.com/";
+        return null;
+    }
+
     /* ---------------- 歌词 ---------------- */
 
     /** 取 LRC 文本；本平台没有就按「歌名 歌手」去别家找。 */

@@ -1847,7 +1847,9 @@ public class PlayerActivity extends Activity {
         boolean fold = Prefs.getBool("dock_fold", false);
         View lv = dockSide(Prefs.get("dock_left", "dm,audio,media,sub"),
                 Prefs.getInt("dock_lcols", 1), fold);
-        View rv = dockSide(Prefs.get("dock_right", "send,part,cast,ab,fit,lock,sleep,later,like"),
+        String rTok = Prefs.get("dock_right", "send,part,cast,ab,fit,lock,sleep,later,like");
+        if (musicMode) rTok = rTok + ",mprev,mnext";
+        View rv = dockSide(rTok,
                 Prefs.getInt("dock_rcols", 1), fold);
         FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -1983,6 +1985,10 @@ public class PlayerActivity extends Activity {
                 return dockBtn("章", v -> pickChapter());
             case "fav":
                 return dockBtn("藏", v -> quickFav());
+            case "mprev":
+                return dockBtn("◀◀", v -> musicStep(-1));
+            case "mnext":
+                return dockBtn("▶▶", v -> musicStep(1));
             case "lyric": {
                 lyricBtn = dockBtn("词", v -> toggleLyric());
                 Ui.setIconAlpha(lyricBtn, lyricOn ? 1f : 0.42f);
@@ -2553,6 +2559,11 @@ public class PlayerActivity extends Activity {
 
     /** 在线播放结束：队列、番剧、单曲循环、播完暂停都走这里，和本地文件保持一致。 */
     private void onStreamComplete() {
+        if (musicMode && MusicQueue.has() && !sleepAfterEpisode
+                && MusicQueue.index + 1 < MusicQueue.size()) {
+            musicStep(1);
+            return;
+        }
         if (sleepAfterEpisode) {
             sleepAfterEpisode = false;
             setPlayGlyph(false);
@@ -2578,7 +2589,46 @@ public class PlayerActivity extends Activity {
         }
     }
 
+    /** 音乐队列上/下一首：解析新直链后换一个播放页，队列位置也跟着走。 */
+    private void musicStep(int step) {
+        final MusicApi.Song s = MusicQueue.move(step);
+        if (s == null) {
+            Ui.toast(this, step > 0 ? "已经是最后一首" : "已经是第一首");
+            return;
+        }
+        String pos = MusicQueue.size() > 1 ? " [" + (MusicQueue.index + 1) + "/" + MusicQueue.size() + "]" : "";
+        Ui.toast(this, (step > 0 ? "下一首：" : "上一首：") + s.title);
+        Ui.bg(() -> {
+            String[] got = null;
+            try {
+                got = MusicApi.resolve(s);
+            } catch (Throwable ignored) {
+            }
+            final String[] g = got;
+            Ui.ui(() -> {
+                if (g == null || g[0].isEmpty()) {
+                    Ui.toast(this, "这首放不了，再点一次换下一首");
+                    return;
+                }
+                String title = s.title + (s.artist.isEmpty() ? "" : " - " + s.artist) + pos;
+                Intent i = streamIntent(this, g[0], title, MusicApi.refererOf(g[0]));
+                i.putExtra("music_title", s.title);
+                i.putExtra("music_artist", s.artist);
+                i.putExtra("music_id", s.id == null ? "" : s.id);
+                i.putExtra("music_src", s.source);
+                i.putExtra("music_album", s.album);
+                startActivity(i);
+                overridePendingTransition(0, 0);
+                finish();
+            });
+        });
+    }
+
     private void stepItem(int step) {
+        if (musicMode && MusicQueue.has()) {
+            musicStep(step);
+            return;
+        }
         if (queueIdx >= 0) {
             jumpBy(step);
             return;
