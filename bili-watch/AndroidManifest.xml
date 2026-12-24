@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.bili.watch"
-    android:versionCode="267"
-    android:versionName="2.9.237">
+    android:versionCode="268"
+    android:versionName="2.9.238">
 
     <permission
         android:name="com.bili.watch.READ_SESSION"
@@ -288,6 +288,27 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
         <activity android:name=".FilesActivity" />
+        <!-- 浏览器扫码后的「确认登录」入口：把 passport 登录链接交给本应用确认 -->
+        <activity
+            android:name=".LoginConfirmActivity"
+            android:exported="true"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
+            android:label="BiliWatch 确认登录">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="passport.bilibili.com" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" android:host="passport.bilibili.com" />
+                <data android:scheme="https" android:host="passport.biligame.com" />
+                <data android:scheme="bilibili" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".MediaActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"

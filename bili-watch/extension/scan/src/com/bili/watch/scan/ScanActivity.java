@@ -64,6 +64,8 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
     private SessionClient.Session session;
     private boolean external;
     private String sourcePackage;
+    private boolean torch;
+    private TextView torchBtn;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -118,7 +120,11 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         bar.addView(action("手动输入", v -> inputLink()),
                 new LinearLayout.LayoutParams(0, Theme.dp(this, 34), 1));
         View gap = new View(this);
-        bar.addView(gap, new LinearLayout.LayoutParams(Theme.dp(this, 6), 1));
+        bar.addView(gap, new LinearLayout.LayoutParams(Theme.dp(this, 5), 1));
+        torchBtn = action("补光", v -> toggleTorch());
+        bar.addView(torchBtn, new LinearLayout.LayoutParams(0, Theme.dp(this, 34), 1));
+        View gap2 = new View(this);
+        bar.addView(gap2, new LinearLayout.LayoutParams(Theme.dp(this, 5), 1));
         bar.addView(action("关闭", v -> finish()),
                 new LinearLayout.LayoutParams(0, Theme.dp(this, 34), 1));
         root.addView(bar);
@@ -222,14 +228,9 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
             Bitmap bmp = BitmapFactory.decodeStream(in, null, o2);
             close(in);
             if (bmp == null) return null;
-            int w = bmp.getWidth(), h = bmp.getHeight();
-            int[] px = new int[w * h];
-            bmp.getPixels(px, 0, w, 0, 0, w, h);
+            String text = Decode.bitmap(bmp);
             bmp.recycle();
-            RGBLuminanceSource src = new RGBLuminanceSource(w, h, px);
-            BinaryBitmap bb = new BinaryBitmap(new HybridBinarizer(src));
-            Result r = new QRCodeReader().decode(bb, hints());
-            return r == null ? null : r.getText();
+            return text;
         } catch (Throwable e) {
             return null;
         } finally {
@@ -314,35 +315,34 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         try {
             camera.setPreviewCallbackWithBuffer((data, cam) -> {
                 if (data == null) return;
-                if (!decoding && !found && !paused) {
-                    decoding = true;
-                    final byte[] copy = new byte[data.length];
-                    System.arraycopy(data, 0, copy, 0, data.length);
-                    final int w = size.width, h = size.height;
-                    worker.execute(() -> {
-                        String text = null;
-                        try {
-                            PlanarYUVLuminanceSource src =
-                                    new PlanarYUVLuminanceSource(copy, w, h, 0, 0, w, h, false);
-                            BinaryBitmap bb = new BinaryBitmap(new HybridBinarizer(src));
-                            Result r = new QRCodeReader().decode(bb, hints());
-                            if (r != null) text = r.getText();
-                        } catch (Throwable ignored) {
-                        } finally {
-                            decoding = false;
-                        }
-                        if (text != null && !found) {
-                            found = true;
-                            final String t = text;
-                            ui.post(() -> {
-                                releaseCamera();
-                                handleQr(t);
-                            });
-                        }
-                    });
+                if (decoding || found || paused) {
+                    giveBack(cam, data);
+                    return;
                 }
-                try { cam.addCallbackBuffer(data); } catch (Throwable ignored) {}
+                decoding = true;
+                final byte[] buf = data;
+                final int w = size.width, h = size.height;
+                worker.execute(() -> {
+                    String text = null;
+                    try {
+                        text = Decode.yuv(buf, w, h);
+                    } catch (Throwable ignored) {
+                    } finally {
+                        decoding = false;
+                    }
+                    if (text != null && !found) {
+                        found = true;
+                        final String t = text;
+                        ui.post(() -> {
+                            releaseCamera();
+                            handleQr(t);
+                        });
+                        return;
+                    }
+                    giveBack(cam, buf);
+                });
             });
+            camera.addCallbackBuffer(new byte[size.width * size.height * 3 / 2]);
             camera.addCallbackBuffer(new byte[size.width * size.height * 3 / 2]);
             camera.startPreview();
             status.setText("对准另一台 BiliWatch 的登录二维码");
@@ -351,10 +351,42 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         }
     }
 
+    /** 预览缓冲区必须还给相机，否则回调只来一帧就断流；相机可能已释放，所以要吞异常。 */
+    private void giveBack(final Camera cam, final byte[] buf) {
+        ui.post(() -> {
+            try {
+                if (cam != null) cam.addCallbackBuffer(buf);
+            } catch (Throwable ignored) {
+            }
+        });
+    }
+
+    /** 补光：暗处/屏幕上二维码反光时最有用。 */
+    private void toggleTorch() {
+        if (camera == null) {
+            toast("相机还没准备好");
+            return;
+        }
+        try {
+            Camera.Parameters p = camera.getParameters();
+            List<String> modes = p.getSupportedFlashModes();
+            if (modes == null || !modes.contains(Camera.Parameters.FLASH_MODE_TORCH)) {
+                toast("本机不支持补光");
+                return;
+            }
+            torch = !torch;
+            p.setFlashMode(torch ? Camera.Parameters.FLASH_MODE_TORCH : Camera.Parameters.FLASH_MODE_OFF);
+            camera.setParameters(p);
+            if (torchBtn != null) torchBtn.setText(torch ? "关灯" : "补光");
+        } catch (Throwable t) {
+            toast("补光切换失败");
+        }
+    }
+
     private Camera.Size chooseSize(List<Camera.Size> sizes) {
         if (sizes == null || sizes.isEmpty()) return null;
         Camera.Size best = sizes.get(0);
-        long target = 640L * 480L;
+        long target = 960L * 720L;
         for (Camera.Size s : sizes) {
             float ratio = (float) Math.max(s.width, s.height) / Math.max(1, Math.min(s.width, s.height));
             if (ratio > 1.8f) continue;
@@ -388,6 +420,8 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         try { camera.stopPreview(); } catch (Throwable ignored) {}
         try { camera.release(); } catch (Throwable ignored) {}
         camera = null;
+        torch = false;
+        if (torchBtn != null) torchBtn.setText("补光");
     }
 
     // ---------------- 二维码处理 ----------------
@@ -399,8 +433,7 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         String account = QrPayload.decode(text);
         if (account == null) {
             if (text.contains("qrcode_key") || text.contains("passport.bilibili.com")) {
-                unknown("这是 B 站网页登录码，需要在手机 B 站 App 或本机登录页里确认，"
-                        + "本扩展只负责把已登录账号带到另一台设备。");
+                askWebLogin(text);
             } else if (text.startsWith(QrPayload.PREFIX)) {
                 unknown("登录码已过期或校验失败，请在另一台设备上刷新二维码后重试。");
             } else {
@@ -412,6 +445,62 @@ public class ScanActivity extends Activity implements SurfaceHolder.Callback {
         if (name.isEmpty()) name = "该账号";
         status.setText("已识别登录码，请确认");
         askImport(name, account);
+    }
+
+    /** B 站网页登录码：交给主应用，用本机某个账号替网页确认。 */
+    private void askWebLogin(final String text) {
+        found = false;
+        final String key = loginKey(text);
+        status.setText("这是 B 站网页登录码");
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle("确认网页登录")
+                .setMessage("接下来在 BiliWatch 里选一个账号，替浏览器确认这次登录。")
+                .setPositiveButton("去确认", (x, w) -> openConfirm(text, key))
+                .setNegativeButton("继续扫", (x, w) -> {
+                    found = false;
+                    decoding = false;
+                })
+                .create();
+        d.setCanceledOnTouchOutside(false);
+        d.show();
+    }
+
+    private static String loginKey(String text) {
+        if (text == null) return null;
+        int at = text.indexOf("qrcode_key=");
+        if (at < 0) return null;
+        String rest = text.substring(at + "qrcode_key=".length());
+        int end = rest.length();
+        for (int i = 0; i < rest.length(); i++) {
+            char c = rest.charAt(i);
+            if (c == '&' || c == '#' || c == ' ' || c == '\n') {
+                end = i;
+                break;
+            }
+        }
+        String k = rest.substring(0, end);
+        return k.isEmpty() ? null : k;
+    }
+
+    private void openConfirm(String text, String key) {
+        String url = text;
+        if (key != null && !text.startsWith("http")) {
+            url = "https://passport.bilibili.com/h5-app-passport/qrcode/confirm?qrcode_key=" + key;
+        }
+        Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+        i.setPackage("com.bili.watch");
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i);
+            if (external) {
+                setResult(RESULT_CANCELED, errorData("handoff", "已交给 BiliWatch 确认网页登录"));
+            }
+            finish();
+        } catch (Throwable t) {
+            toast("打不开 BiliWatch，请先更新主应用");
+            found = false;
+            decoding = false;
+        }
     }
 
     private void askImport(String name, String account) {
