@@ -3375,7 +3375,13 @@ public class PlayerActivity extends Activity {
         releasePlayer();
         try {
             player = new MediaPlayer();
-            player.setDataSource(this, android.net.Uri.parse(uri));
+            android.net.Uri u = android.net.Uri.parse(uri);
+            if (u != null && "file".equals(u.getScheme()) && u.getPath() != null) {
+                // 文件和后台录制的路径里有中文/空格/#，走解码后的裸路径最稳
+                player.setDataSource(u.getPath());
+            } else {
+                player.setDataSource(this, u);
+            }
             if (surface != null) player.setSurface(surface);
             player.setOnPreparedListener(mp -> {
                 prepared = true;

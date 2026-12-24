@@ -864,8 +864,20 @@ public final class Ui {
 
     public static String date(long ts) {
         if (ts <= 0) return "";
-        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA);
-        return f.format(new java.util.Date(ts * 1000L));
+        return dateMs(ts * 1000L);
+    }
+
+    /** 毫秒时间戳（File.lastModified 这类）直接格式化，别先乘 1000。 */
+    public static String dateMs(long ms) {
+        if (ms <= 0) return "";
+        // 误把秒当毫秒传进来时自动纠正，避免显示成 5 万年以后
+        if (ms < 100000000000L) ms *= 1000L;
+        try {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.CHINA);
+            return f.format(new java.util.Date(ms));
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     /** 圆形图标磁贴：上圆图标 + 下文字，两列排布用。 */

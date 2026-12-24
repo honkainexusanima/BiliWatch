@@ -53,6 +53,7 @@ public class FilesActivity extends Activity {
     private LinearLayout selBar;
     private TextView selInfo;
     private TextView selBtn;
+    private boolean rendering;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -64,7 +65,11 @@ public class FilesActivity extends Activity {
             }
         } catch (Throwable ignored) {
         }
-        cur = rootOf(tab);
+        try {
+            cur = rootOf(tab);
+        } catch (Throwable t) {
+            cur = null;
+        }
         setContentView(build());
     }
 
@@ -177,43 +182,60 @@ public class FilesActivity extends Activity {
     /* ---------------- 渲染 ---------------- */
 
     private void render() {
-        if (list == null) return;
-        renderTabs();
-        renderCrumbs();
-        list.removeAllViews();
-        if (tab == 0) {
-            renderTasks();
-            return;
-        }
-        if (tab == 4) {
-            renderAll();
-            return;
-        }
-        File d = cur == null ? rootOf(tab) : cur;
-        File[] fs = d.listFiles();
-        List<File> dirs = new ArrayList<>(), files = new ArrayList<>();
-        if (fs != null) {
-            for (File f : fs) {
-                if (f.getName().startsWith(".")) continue;
-                if (f.isDirectory()) dirs.add(f);
-                else if (f.length() > 0 && !f.getName().endsWith(".part")) files.add(f);
+        if (list == null || rendering) return;
+        rendering = true;
+        try {
+            renderTabs();
+            renderCrumbs();
+            list.removeAllViews();
+            if (tab == 0) {
+                renderTasks();
+                return;
             }
+            if (tab == 4) {
+                renderAll();
+                return;
+            }
+            File d = cur == null ? rootOf(tab) : cur;
+            if (d == null || !d.isDirectory()) d = rootOf(tab);
+            cur = d;
+            File[] fs = null;
+            try {
+                fs = d.listFiles();
+            } catch (Throwable ignored) {
+            }
+            List<File> dirs = new ArrayList<>(), files = new ArrayList<>();
+            if (fs != null) {
+                for (File f : fs) {
+                    try {
+                        if (f == null || f.getName().startsWith(".")) continue;
+                        if (f.isDirectory()) dirs.add(f);
+                        else if (f.length() > 0 && !f.getName().endsWith(".part")) files.add(f);
+                    } catch (Throwable ignored) {
+                    }
+                }
+            }
+            final List<String> pins = pins();
+            Comparator<File> cmp = (a, b) -> {
+                if (a == null || b == null) return 0;
+                boolean pa = pins.contains(a.getAbsolutePath()), pb = pins.contains(b.getAbsolutePath());
+                if (pa != pb) return pa ? -1 : 1;
+                return a.getName().compareToIgnoreCase(b.getName());
+            };
+            Collections.sort(dirs, cmp);
+            Collections.sort(files, cmp);
+            if (dirs.isEmpty() && files.isEmpty()) {
+                list.addView(empty("这个文件夹是空的\n新建文件夹整理，或去下点视频/录点东西"));
+                return;
+            }
+            int i = 0;
+            for (File f : dirs) list.addView(row(f, true), rowLp(i++));
+            for (File f : files) list.addView(row(f, false), rowLp(i++));
+        } catch (Throwable t) {
+            Ui.toast(this, "列表刷新失败：" + Ui.msg(t, "未知原因"));
+        } finally {
+            rendering = false;
         }
-        final List<String> pins = pins();
-        Comparator<File> cmp = (a, b) -> {
-            boolean pa = pins.contains(a.getAbsolutePath()), pb = pins.contains(b.getAbsolutePath());
-            if (pa != pb) return pa ? -1 : 1;
-            return a.getName().compareToIgnoreCase(b.getName());
-        };
-        Collections.sort(dirs, cmp);
-        Collections.sort(files, cmp);
-        if (dirs.isEmpty() && files.isEmpty()) {
-            list.addView(empty("这个文件夹是空的\n新建文件夹整理，或去下点视频/录点东西"));
-            return;
-        }
-        int i = 0;
-        for (File f : dirs) list.addView(row(f, true), rowLp(i++));
-        for (File f : files) list.addView(row(f, false), rowLp(i++));
     }
 
     private void renderTabs() {
@@ -345,13 +367,21 @@ public class FilesActivity extends Activity {
     }
 
     private void collect(File dir, List<File> out, int depth) {
-        if (dir == null || depth > 6) return;
-        File[] fs = dir.listFiles();
+        if (dir == null || depth > 8 || out.size() > 3000) return;
+        File[] fs = null;
+        try {
+            fs = dir.listFiles();
+        } catch (Throwable ignored) {
+        }
         if (fs == null) return;
         for (File f : fs) {
-            if (f.getName().startsWith(".")) continue;
-            if (f.isDirectory()) collect(f, out, depth + 1);
-            else if (f.length() > 0 && !f.getName().endsWith(".part")) out.add(f);
+            if (out.size() > 3000) return;
+            try {
+                if (f == null || f.getName().startsWith(".")) continue;
+                if (f.isDirectory()) collect(f, out, depth + 1);
+                else if (f.length() > 0 && !f.getName().endsWith(".part")) out.add(f);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -425,51 +455,70 @@ public class FilesActivity extends Activity {
     }
 
     private String info(File f, boolean isDir) {
-        if (isDir) {
-            File[] fs = f.listFiles();
-            return "文件夹" + (fs == null ? "" : " · " + fs.length + " 项");
-        }
-        String s = Ui.sizeText(f.length()) + " · " + Ui.date(f.lastModified());
+        try {
+            if (isDir) {
+                File[] fs = f.listFiles();
+                return "文件夹" + (fs == null ? "" : " · " + fs.length + " 项");
+            }
+            String s = Ui.sizeText(f.length()) + " · " + Ui.dateMs(f.lastModified());
         if (tab == 4) {
             String p = f.getAbsolutePath();
             if (p.contains("/recordings/")) s += " · 录制";
             else if (p.contains("/Music/")) s += " · 音乐";
             else if (p.contains("/downloads/")) s += " · 视频";
+            }
+            return s;
+        } catch (Throwable t) {
+            return isDir ? "文件夹" : "读取失败";
         }
-        return s;
     }
 
     /* ---------------- 打开 ---------------- */
 
     private void openFile(File f) {
-        String n = f.getName().toLowerCase(Locale.ROOT);
-        boolean media = false;
-        for (String e : MEDIA_EXT) if (n.endsWith(e)) media = true;
-        if (n.endsWith(".lrc") || n.endsWith(".txt") || n.endsWith(".json")) {
-            View v = Ui.text(this, readText(f), 9f, Ui.TEXT);
-            new AlertDialog.Builder(this).setTitle(f.getName()).setView(v)
-                    .setPositiveButton("关闭", null).show();
-            return;
+        try {
+            if (f == null || !f.isFile()) {
+                Ui.toast(this, "文件不存在了，刷新看看");
+                return;
+            }
+            String n = f.getName().toLowerCase(Locale.ROOT);
+            boolean media = false;
+            for (String e : MEDIA_EXT) if (n.endsWith(e)) media = true;
+            if (n.endsWith(".lrc") || n.endsWith(".txt") || n.endsWith(".json")) {
+                View v = Ui.text(this, readText(f), 9f, Ui.TEXT);
+                new AlertDialog.Builder(this).setTitle(f.getName()).setView(v)
+                        .setPositiveButton("关闭", null).show();
+                return;
+            }
+            if (!media) {
+                Ui.toast(this, "这个格式不认识，可以用文件管理器打开");
+                return;
+            }
+            Intent i = new Intent(this, PlayerActivity.class);
+            i.putExtra("title", f.getName().replaceAll("(?i)\\.[a-z0-9]{2,5}$", ""));
+            // 交给 Uri.fromFile 做百分号编码，中文/空格/# 的文件名也能播
+            i.putExtra("local_uri", android.net.Uri.fromFile(f).toString());
+            startActivity(i);
+        } catch (Throwable t) {
+            Ui.toast(this, "打不开这个文件：" + Ui.msg(t, "未知原因"));
         }
-        if (!media) {
-            Ui.toast(this, "这个格式不认识，可以用文件管理器打开");
-            return;
-        }
-        Intent i = new Intent(this, PlayerActivity.class);
-        i.putExtra("title", f.getName().replaceAll("(?i)\\.[a-z0-9]{2,5}$", ""));
-        i.putExtra("local_uri", "file://" + f.getAbsolutePath());
-        startActivity(i);
     }
 
     private String readText(File f) {
         try {
-            byte[] b = new byte[(int) Math.min(f.length(), 200 * 1024)];
+            byte[] b = new byte[(int) Math.min(f.length(), 64 * 1024)];
+            if (b.length == 0) return "（空文件）";
             java.io.FileInputStream in = new java.io.FileInputStream(f);
-            int n = in.read(b);
-            in.close();
-            return new String(b, 0, Math.max(0, n), "UTF-8");
+            int n;
+            try {
+                n = in.read(b);
+            } finally {
+                in.close();
+            }
+            if (n <= 0) return "（空文件）";
+            return new String(b, 0, n, "UTF-8");
         } catch (Throwable t) {
-            return "读不出来：" + t;
+            return "读不出来：" + Ui.msg(t, "未知原因");
         }
     }
 
@@ -516,33 +565,55 @@ public class FilesActivity extends Activity {
         return new ArrayList<>(sel.values());
     }
 
+    private boolean gone() {
+        return isFinishing() || (android.os.Build.VERSION.SDK_INT >= 17 && isDestroyed());
+    }
+
+    /** 批量操作统一兜底：任一步出异常只提示，不让整个页面闪退。 */
+    private void guard(String what, Runnable r) {
+        try {
+            r.run();
+        } catch (Throwable t) {
+            Ui.toast(this, what + "失败：" + Ui.msg(t, "未知原因"));
+        }
+    }
+
     private void doDelete() {
         final List<File> fs = picked();
-        if (fs.isEmpty()) return;
+        if (fs.isEmpty() || gone()) return;
         new AlertDialog.Builder(this)
                 .setMessage("删掉这 " + fs.size() + " 项？文件会真的从手机里消失")
-                .setPositiveButton("删除", (d, w) -> {
+                .setPositiveButton("删除", (d, w) -> guard("删除", () -> {
                     int n = 0;
                     for (File f : fs) if (del(f)) n++;
                     Ui.toast(this, "已删 " + n + " 项");
                     clearSel();
                     render();
-                })
+                }))
                 .setNegativeButton("算了", null)
                 .show();
     }
 
     private boolean del(File f) {
-        if (f.isDirectory()) {
-            File[] fs = f.listFiles();
-            if (fs != null) for (File c : fs) del(c);
+        return del(f, 0);
+    }
+
+    private boolean del(File f, int depth) {
+        if (f == null) return false;
+        try {
+            if (depth < 16 && f.isDirectory()) {
+                File[] fs = f.listFiles();
+                if (fs != null) for (File c : fs) del(c, depth + 1);
+            }
+            return f.delete();
+        } catch (Throwable t) {
+            return false;
         }
-        return f.delete();
     }
 
     private void doMove() {
         final List<File> fs = picked();
-        if (fs.isEmpty()) return;
+        if (fs.isEmpty() || gone()) return;
         final List<File> targets = new ArrayList<>();
         final List<String> names = new ArrayList<>();
         File root = rootOf(tab == 4 || tab == 0 ? 1 : tab);
@@ -552,23 +623,29 @@ public class FilesActivity extends Activity {
         String[] items = names.toArray(new String[0]);
         new AlertDialog.Builder(this)
                 .setTitle("移到哪里")
-                .setItems(items, (d, which) -> {
+                .setItems(items, (d, which) -> guard("移动", () -> {
+                    if (which < 0 || which >= targets.size()) return;
                     File to = targets.get(which);
                     int n = 0;
                     for (File f : fs) if (move(f, to)) n++;
                     Ui.toast(this, "已移动 " + n + " 项");
                     clearSel();
                     render();
-                })
+                }))
                 .setNegativeButton("取消", null)
                 .show();
     }
 
     private void walkDirs(File dir, List<File> targets, List<String> names, int depth, String prefix) {
-        if (depth > 3) return;
-        File[] fs = dir.listFiles();
+        if (depth > 3 || names.size() > 300) return;
+        File[] fs = null;
+        try {
+            fs = dir.listFiles();
+        } catch (Throwable ignored) {
+        }
         if (fs == null) return;
         for (File f : fs) {
+            if (names.size() > 300) return;
             if (!f.isDirectory() || f.getName().startsWith(".")) continue;
             targets.add(f);
             names.add(prefix + f.getName());
@@ -636,7 +713,7 @@ public class FilesActivity extends Activity {
 
     private void doPin() {
         List<File> fs = picked();
-        if (fs.isEmpty()) return;
+        if (fs.isEmpty() || gone()) return;
         List<String> ps = pins();
         boolean allPinned = true;
         for (File f : fs) if (!ps.contains(f.getAbsolutePath())) allPinned = false;
@@ -653,6 +730,7 @@ public class FilesActivity extends Activity {
 
     private void doRename() {
         List<File> fs = picked();
+        if (gone()) return;
         if (fs.size() != 1) {
             Ui.toast(this, "一次只能改一个名字");
             return;
@@ -666,7 +744,7 @@ public class FilesActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("改名")
                 .setView(e)
-                .setPositiveButton("保存", (d, w) -> {
+                .setPositiveButton("保存", (d, w) -> guard("改名", () -> {
                     String name = e.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "_");
                     if (name.isEmpty()) return;
                     File dst = new File(f.getParentFile(), name);
@@ -686,12 +764,13 @@ public class FilesActivity extends Activity {
                     }
                     clearSel();
                     render();
-                })
+                }))
                 .setNegativeButton("取消", null)
                 .show();
     }
 
     private void doMkdir() {
+        if (gone()) return;
         final EditText e = new EditText(this);
         e.setHint("文件夹名");
         e.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -699,10 +778,14 @@ public class FilesActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("新建文件夹")
                 .setView(e)
-                .setPositiveButton("创建", (d, w) -> {
+                .setPositiveButton("创建", (d, w) -> guard("新建文件夹", () -> {
                     String name = e.getText().toString().trim().replaceAll("[\\\\/:*?\"<>|]", "_");
                     if (name.isEmpty()) return;
                     File parent = tab == 4 ? rootOf(1) : (cur == null ? rootOf(tab) : cur);
+                    if (parent == null || !parent.isDirectory()) {
+                        Ui.toast(this, "当前目录不可写");
+                        return;
+                    }
                     File dst = new File(parent, name);
                     if (dst.isDirectory()) {
                         Ui.toast(this, "已经有这个文件夹");
@@ -716,7 +799,7 @@ public class FilesActivity extends Activity {
                         Ui.toast(this, "建好了");
                     } else Ui.toast(this, "创建失败");
                     render();
-                })
+                }))
                 .setNegativeButton("取消", null)
                 .show();
     }
