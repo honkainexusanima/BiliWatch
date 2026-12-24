@@ -37,15 +37,16 @@ public final class MediaData {
     private static List<Station> stations;
     private static List<Channel> channels;
     /**
-     * 媒体表来源：豆包 CDN 为主，GitHub 原始文件为备（CDN 换源后 GitHub 上那份可以随时改，
-     * 备线命中就不用发版）。两个都拿不到才退回安装包里的 assets/media。
+     * 媒体表来源：GitHub 原始文件排第一（仓库里的 media/*.txt 一改，所有已装好的客户端下次刷新就生效，
+     * 不用重新发版），豆包 CDN 作为备线（GitHub 不可达时用），两个都拿不到才退回安装包里的 assets/media。
      */
     public static final String[] RADIO_URLS = {
-            "https://aka.doubaocdn.com/s/XjkTEB809t",
-            "https://raw.githubusercontent.com/honkainexusanima/BiliWatch/main/bili-watch/media/radio.txt"};
+            "https://raw.githubusercontent.com/honkainexusanima/BiliWatch/main/bili-watch/media/radio.txt",
+            "https://aka.doubaocdn.com/s/XjkTEB809t"};
     public static final String[] TV_URLS = {
-            "https://aka.doubaocdn.com/s/U6tgKyxpiw",
-            "https://raw.githubusercontent.com/honkainexusanima/BiliWatch/main/bili-watch/media/tv.txt"};
+            "https://raw.githubusercontent.com/honkainexusanima/BiliWatch/main/bili-watch/media/tv.txt",
+            "https://aka.doubaocdn.com/s/uhC3xHMSdb",
+            "https://aka.doubaocdn.com/s/U6tgKyxpiw"};
     private static final long TTL = 7L * 24 * 3600 * 1000;
 
     private static Map<String, String> countries = new LinkedHashMap<>();
