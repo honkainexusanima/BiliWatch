@@ -21,10 +21,6 @@ import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
-import android.webkit.CookieManager;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.FrameLayout;
@@ -40,6 +36,10 @@ import java.util.Map;
 public class PlayerActivity extends Activity {
     /** YouTube 模式仍复用本播放页外壳，只把画面换成官方 IFrame Player。 */
     private boolean ytMode;
+    /** 非空表示这是直播/串流模式，走系统播放器，不碰 B 站接口。 */
+    private String liveUrl;
+    private String livePlaying;
+    private TextView recTv;
     private FrameLayout frame;
     private TextureView texture;
     private ImageView coverView;
@@ -63,6 +63,7 @@ public class PlayerActivity extends Activity {
     private long rxTime = 0;
     private String attachKey;
     private LinearLayout overlay;
+    private FrameLayout lyricBtn;
     private LinearLayout topBar;
     private TextView clockTv;
     private TextView battTv;
@@ -99,12 +100,25 @@ public class PlayerActivity extends Activity {
     private LinearLayout choiceBox;
     private String bvid = "";
     private String title = "视频";
+    /** 音乐模式：从「在线音乐」进来，带歌名/歌手/音源，播放页会自动拉歌词并滚动显示。 */
+    private boolean musicMode;
+    private String musicTitle = "", musicArtist = "", musicId = "";
+    private int musicSrc;
+    private LinearLayout lyricBox;
+    private TextView lyrPrevTv, lyrCurTv, lyrNextTv;
+    private final java.util.List<long[]> lyrTimes = new java.util.ArrayList<>();
+    private final java.util.List<String> lyrLines = new java.util.ArrayList<>();
+    private int lyrIdx = -1;
+    private boolean lyricOn = true;
     private int qn = 32;
     private float speed = 1f;
     private AudioManager amFocus;
     private boolean focusGained;
     private boolean resumeOnGain;
     private android.media.session.MediaSession session;
+    /** 后台播时把画面摘下，回前台再接上。 */
+    private boolean surfaceDetached;
+    private boolean bgUp;
     private android.content.BroadcastReceiver noisyRx;
     private final AudioManager.OnAudioFocusChangeListener focusL =
             new AudioManager.OnAudioFocusChangeListener() {
@@ -114,17 +128,21 @@ public class PlayerActivity extends Activity {
                         if (ch == AudioManager.AUDIOFOCUS_LOSS) {
                             resumeOnGain = false;
                             focusPause();
+                            // 被别的播放器抢走焦点：后台通知同步成"已暂停"，别显示还在放
+                            if (bgUp) showPlayNotif();
                         } else if (ch == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
                                 || ch == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
                             if (player != null && prepared && player.isPlaying()) {
                                 resumeOnGain = true;
                                 focusPause();
+                                if (bgUp) showPlayNotif();
                                 Ui.toast(PlayerActivity.this, "被其他声音打断，先暂停");
                             }
                         } else if (ch == AudioManager.AUDIOFOCUS_GAIN) {
                             if (resumeOnGain) {
                                 resumeOnGain = false;
                                 focusPlay();
+                                if (bgUp) showPlayNotif();
                             }
                         }
                     } catch (Throwable ignored) {
@@ -185,6 +203,7 @@ public class PlayerActivity extends Activity {
             abCheck();
             outroCheck();
             updateProgress();
+            updateLyric();
             if (clockTv != null) clockTv.setText(hhmm());
             if (++battTick % 4 == 0) updateBattery();
             if (++tickCount % 10 == 0) savePos();
@@ -408,40 +427,27 @@ public class PlayerActivity extends Activity {
     }
 
     private void showPlayNotif() {
+        // 前台服务 + MediaSession：熄屏/切后台继续放，锁屏上能暂停、换集
         try {
-            android.app.NotificationManager nm =
-                    (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
-            if (nm == null) return;
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                nm.createNotificationChannel(new android.app.NotificationChannel(PLAY_CH,
-                        "后台播放", android.app.NotificationManager.IMPORTANCE_LOW));
-            }
-            Intent pause = backIntent().putExtra(EXTRA_CMD, "pause");
-            android.app.Notification.Builder b = android.os.Build.VERSION.SDK_INT >= 26
-                    ? new android.app.Notification.Builder(this, PLAY_CH)
-                    : new android.app.Notification.Builder(this);
-            b.setSmallIcon(android.R.drawable.ic_media_pause)
-                    .setContentTitle(title == null || title.isEmpty() ? "正在后台播放" : title)
-                    .setContentText("后台播放中 · 点一下回到播放器")
-                    .setContentIntent(flags(backIntent(), 11))
-                    .setOngoing(true)
-                    .addAction(android.R.drawable.ic_media_previous, "上一集",
-                            flags(backIntent().putExtra(EXTRA_CMD, "prev"), 13))
-                    .addAction(android.R.drawable.ic_media_pause, "暂停", flags(pause, 12))
-                    .addAction(android.R.drawable.ic_media_next, "下一集",
-                            flags(backIntent().putExtra(EXTRA_CMD, "next"), 14));
-            nm.notify(PLAY_ID, b.build());
+            boolean playing = player != null && prepared && player.isPlaying();
+            android.media.session.MediaSession.Token tok = session == null ? null : session.getSessionToken();
+            PlayService.start(this, title == null || title.isEmpty() ? "BiliWatch" : title, tok, playing);
         } catch (Throwable ignored) {
         }
     }
 
     private void cancelPlayNotif() {
         try {
+            PlayService.stop(this);
+        } catch (Throwable ignored) {
+        }
+        try {
             android.app.NotificationManager nm =
                     (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(PLAY_ID);
         } catch (Throwable ignored) {
         }
+        bgUp = false;
     }
 
     @Override
@@ -449,6 +455,13 @@ public class PlayerActivity extends Activity {
         super.onResume();
         if (ytMode) return;
         cancelPlayNotif();
+        if (surfaceDetached) {
+            surfaceDetached = false;
+            try {
+                if (player != null && surface != null) player.setSurface(surface);
+            } catch (Throwable ignored) {
+            }
+        }
         applyCmd();
     }
 
@@ -458,6 +471,7 @@ public class PlayerActivity extends Activity {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         }
         Ui.applyMetrics(this);
+        ensureMediaToken();
         String yt = getIntent().getStringExtra("youtube_id");
         if (yt != null && !yt.isEmpty()) {
             setupYoutube(yt);
@@ -482,51 +496,34 @@ public class PlayerActivity extends Activity {
         graphVersion = getIntent().getLongExtra("graph", 0);
         edgeId = getIntent().getLongExtra("edge", 0);
         fromLocal = getIntent().hasExtra("local_uri");
+        liveUrl = getIntent().getStringExtra("stream_url");
+        if (liveUrl != null && liveUrl.isEmpty()) liveUrl = null;
+        String mt = getIntent().getStringExtra("music_title");
+        if (mt != null && !mt.isEmpty()) {
+            musicMode = true;
+            musicTitle = mt;
+            String ma = getIntent().getStringExtra("music_artist");
+            if (ma != null) musicArtist = ma;
+            String mi = getIntent().getStringExtra("music_id");
+            if (mi != null) musicId = mi;
+            musicSrc = getIntent().getIntExtra("music_src", 0);
+            audioOnly = true;                    // 听歌不用画面
+            lyricOn = Prefs.getBool("lyric_on", true);
+        }
         skipStart = Prefs.getInt("skip_start", 0);
         skipEnd = Prefs.getInt("skip_end", 0);
         setContentView(build());
         applyOrient();
         loadParts();
         open();
+        if (musicMode) loadLyrics();
     }
 
-    /** 复用播放页的窗口、沉浸式、横竖屏与返回行为，画面用 YouTube 官方 IFrame Player。 */
+    /** YouTube 交给扩展包的原生播放器（1.3 起扩展不再用 WebView），主应用只负责转场。 */
     private void setupYoutube(String id) {
         ytMode = true;
-        if (Prefs.getBool("keep_screen", true)) {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        }
-        FrameLayout root = Ui.pageRoot(this);
-        LinearLayout page = Ui.col(this);
-        page.setPadding(Ui.dp(this, 2), Ui.statusH(this), Ui.dp(this, 2), 0);
-        String t = getIntent().getStringExtra("title");
-        page.addView(Ui.topBar(this, t == null || t.isEmpty() ? "YouTube" : t,
-                v -> finish(), null));
-        WebView web = new WebView(this);
-        web.setBackgroundColor(0xFF000000);
-        String ck = getIntent().getStringExtra("youtube_cookie");
-        if (ck != null && !ck.isEmpty()) {
-            CookieManager cm = CookieManager.getInstance();
-            cm.setAcceptCookie(true);
-            cm.setCookie("https://www.youtube.com", ck);
-            cm.flush();
-        }
-        WebSettings ws = web.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setMediaPlaybackRequiresUserGesture(false);
-        ws.setAllowFileAccess(false);
-        ws.setAllowContentAccess(false);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        ws.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 "
-                + "(KHTML, like Gecko) Chrome/120 Mobile Safari/537.36");
-        web.setWebViewClient(new WebViewClient());
-        page.addView(web, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        root.addView(page, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        setContentView(root);
-        web.loadUrl("https://www.youtube.com/embed/" + id
-                + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1");
+        YoutubeExtActivity.open(this, id);
+        finish();
     }
 
     private View build() {
@@ -734,6 +731,37 @@ public class PlayerActivity extends Activity {
         root.addView(overlay, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
+        // 歌词层：三行滚动，控件隐藏也留着（听歌时最想看的就这个）
+        lyricBox = Ui.col(this);
+        lyricBox.setGravity(Gravity.CENTER_HORIZONTAL);
+        lyricBox.setPadding(Ui.dp(this, 10), 0, Ui.dp(this, 10), 0);
+        lyricBox.setVisibility(View.GONE);
+        lyrPrevTv = Ui.text(this, "", 8.5f, 0x88FFFFFF);
+        lyrPrevTv.setSingleLine(true);
+        lyrPrevTv.setGravity(Gravity.CENTER);
+        lyrCurTv = Ui.bold(this, "", 11f, 0xFFFFFFFF);
+        lyrCurTv.setSingleLine(true);
+        lyrCurTv.setGravity(Gravity.CENTER);
+        lyrNextTv = Ui.text(this, "", 8.5f, 0x88FFFFFF);
+        lyrNextTv.setSingleLine(true);
+        lyrNextTv.setGravity(Gravity.CENTER);
+        lyricBox.addView(lyrPrevTv, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        lyricBox.addView(lyrCurTv, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        lyricBox.addView(lyrNextTv, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        lyricBox.setOnClickListener(v -> openLyricSheet());
+        Ui.longPress(lyricBox, v -> {
+            toggleLyric();
+            return true;
+        });
+        FrameLayout.LayoutParams lylp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+        lylp.gravity = Gravity.BOTTOM;
+        lylp.bottomMargin = Ui.dp(this, 62);
+        root.addView(lyricBox, lylp);
+
         dock = buildDock();
         FrameLayout.LayoutParams dockLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -796,6 +824,9 @@ public class PlayerActivity extends Activity {
         LinearLayout row = Ui.row(this);
         int step = Math.max(3, Math.min(60, Prefs.getInt("seek_step", 10)));
         String toks = Prefs.get("bar_tokens", "seek-,play,seek+,speed,quality,rotate");
+        // 直播/电台/网络流多给一个录制键；点播视频录了也没意义，就不塞
+        if (liveUrl != null && !toks.contains("rec")) toks = toks + ",rec";
+        if (musicMode && !toks.contains("lyric")) toks = toks + ",lyric";
         int n = 0;
         for (String raw : toks.split(",")) {
             View v = barToken(raw.trim(), step);
@@ -829,6 +860,9 @@ public class PlayerActivity extends Activity {
                     return true;
                 });
                 return qualityTv;
+            case "rec":
+                recTv = ctrl(Recorder.running() ? "停录" : "录制", v -> toggleRec());
+                return recTv;
             case "rotate": {
                 TextView r = ctrl("转屏", v -> rotate());
                 Ui.longPress(r, v -> {
@@ -848,6 +882,57 @@ public class PlayerActivity extends Activity {
                 return cell;
             }
         }
+    }
+
+    /** 录当前这路直播/电台流：直接抓流落盘，录完丢到「本地文件 → 录制」里管理。 */
+    private void toggleRec() {
+        if (Recorder.running()) {
+            Recorder.stop();
+            Ui.toast(this, "正在收尾，马上保存");
+            if (recTv != null) recTv.setText("录制");
+            return;
+        }
+        String u = livePlaying != null ? livePlaying : liveUrl;
+        if (u == null || u.isEmpty()) {
+            Ui.toast(this, "这路不是直播流，没得录");
+            return;
+        }
+        String ref = getIntent().getStringExtra("stream_referer");
+        if (ref == null) ref = "";
+        String name = title == null || title.isEmpty() ? "录制" : title;
+        Ui.toast(this, "开始录制：" + name);
+        if (recTv != null) recTv.setText("停录");
+        Recorder.start(this, u, ref, name, new Recorder.Cb() {
+            @Override
+            public void tick(long bytes, int sec) {
+                if (recTv != null && Recorder.running()) {
+                    recTv.setText(Ui.dur(sec));
+                }
+            }
+
+            @Override
+            public void done(File f, long bytes) {
+                if (recTv != null) recTv.setText("录制");
+                Ui.toast(PlayerActivity.this, "已保存 " + f.getName() + "（" + Ui.sizeText(bytes) + "）");
+                if (isFinishing()) return;
+                new AlertDialog.Builder(PlayerActivity.this)
+                        .setMessage("录好了：\n" + f.getName() + "\n" + Ui.sizeText(bytes)
+                                + "\n已放到「本地文件 → 录制」")
+                        .setPositiveButton("去看看", (d, w) -> {
+                            Intent i = new Intent(PlayerActivity.this, FilesActivity.class);
+                            i.putExtra("tab", 3);
+                            startActivity(i);
+                        })
+                        .setNegativeButton("继续播", null)
+                        .show();
+            }
+
+            @Override
+            public void fail(String msg) {
+                if (recTv != null) recTv.setText("录制");
+                Ui.toast(PlayerActivity.this, "录制失败：" + (msg == null ? "未知原因" : msg));
+            }
+        });
     }
 
     private void openDetail() {
@@ -1039,8 +1124,21 @@ public class PlayerActivity extends Activity {
                 "复制 AV 号", "复制 CID", "打开网页版",
                 "跳到指定时间", "跳到百分比", "字幕偏移", "弹幕透明度", "倍速快捷",
                 "复制带时间点的链接", "视频信息", "切换画面模式", "屏幕常亮", "回到开头",
-                "清除本视频记忆", "截图保存（离线目录）"};
+                "清除本视频记忆", "截图保存（离线目录）",
+                "本地视频自动横屏：" + (Prefs.getBool("local_autorotate", true) ? "开" : "关"),
+                "按视频比例转屏"};
+        final int tailAuto = items.length - 2, tailOrient = items.length - 1;
         Sheet.list(this, Ui.ellipsis(title, 14), items, -1, which -> {
+            if (which == tailAuto) {
+                boolean on = !Prefs.getBool("local_autorotate", true);
+                Prefs.setBool("local_autorotate", on);
+                Ui.toast(this, on ? "本地横向视频会自动转横屏" : "不再自动转屏，改用「屏」手动切");
+                return;
+            }
+            if (which == tailOrient) {
+                orientByVideo();
+                return;
+            }
             switch (which) {
                 case 0:
                     if (bvid.isEmpty()) {
@@ -1724,9 +1822,11 @@ public class PlayerActivity extends Activity {
     private FrameLayout buildDock() {
         FrameLayout wrap = new FrameLayout(this);
         boolean fold = Prefs.getBool("dock_fold", false);
-        View lv = dockSide(Prefs.get("dock_left", "dm,audio,sub"),
+        View lv = dockSide(Prefs.get("dock_left", "dm,audio,media,sub"),
                 Prefs.getInt("dock_lcols", 1), fold);
-        View rv = dockSide(Prefs.get("dock_right", "send,part,cast,ab,fit,lock,sleep,later,like"),
+        String rTok = Prefs.get("dock_right", "send,part,cast,ab,fit,lock,sleep,later,like");
+        if (musicMode) rTok = rTok + ",mprev,mnext";
+        View rv = dockSide(rTok,
                 Prefs.getInt("dock_rcols", 1), fold);
         FrameLayout.LayoutParams llp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
@@ -1782,6 +1882,16 @@ public class PlayerActivity extends Activity {
         return wrap;
     }
 
+    /** 老版本用户的一次性迁移：把「媒」按钮补进收藏栏，之后可在设置里自由增删。 */
+    private void ensureMediaToken() {
+        if (Prefs.getBool("media_token_added", false)) return;
+        Prefs.setBool("media_token_added", true);
+        String left = Prefs.get("dock_left", "dm,audio,media,sub");
+        String right = Prefs.get("dock_right", "send,part,cast,ab,fit,lock,sleep,later,like");
+        if (left.contains("media") || right.contains("media")) return;
+        Prefs.set("dock_left", left.isEmpty() ? "media" : left + ",media");
+    }
+
     private void rebuildDock() {
         if (!(dock.getParent() instanceof android.view.ViewGroup)) return;
         android.view.ViewGroup parent = (android.view.ViewGroup) dock.getParent();
@@ -1804,6 +1914,8 @@ public class PlayerActivity extends Activity {
             }
             case "send":
                 return dockBtn("发", v -> writeDanmaku());
+            case "media":
+                return dockBtn("媒", v -> startActivity(MediaActivity.intent(this, "")));
             case "audio": {
                 audioBtn = dockBtn("听", v -> toggleAudioOnly());
                 return audioBtn;
@@ -1850,6 +1962,19 @@ public class PlayerActivity extends Activity {
                 return dockBtn("章", v -> pickChapter());
             case "fav":
                 return dockBtn("藏", v -> quickFav());
+            case "mprev":
+                return dockBtn("◀◀", v -> musicStep(-1));
+            case "mnext":
+                return dockBtn("▶▶", v -> musicStep(1));
+            case "lyric": {
+                lyricBtn = dockBtn("词", v -> toggleLyric());
+                Ui.setIconAlpha(lyricBtn, lyricOn ? 1f : 0.42f);
+                Ui.longPress(lyricBtn, v -> {
+                    openLyricSheet();
+                    return true;
+                });
+                return lyricBtn;
+            }
             case "cast":
                 return dockBtn("投", v -> pickCast());
             case "orient":
@@ -2411,6 +2536,11 @@ public class PlayerActivity extends Activity {
 
     /** 在线播放结束：队列、番剧、单曲循环、播完暂停都走这里，和本地文件保持一致。 */
     private void onStreamComplete() {
+        if (musicMode && MusicQueue.has() && !sleepAfterEpisode
+                && MusicQueue.index + 1 < MusicQueue.size()) {
+            musicStep(1);
+            return;
+        }
         if (sleepAfterEpisode) {
             sleepAfterEpisode = false;
             setPlayGlyph(false);
@@ -2436,7 +2566,46 @@ public class PlayerActivity extends Activity {
         }
     }
 
+    /** 音乐队列上/下一首：解析新直链后换一个播放页，队列位置也跟着走。 */
+    private void musicStep(int step) {
+        final MusicApi.Song s = MusicQueue.move(step);
+        if (s == null) {
+            Ui.toast(this, step > 0 ? "已经是最后一首" : "已经是第一首");
+            return;
+        }
+        String pos = MusicQueue.size() > 1 ? " [" + (MusicQueue.index + 1) + "/" + MusicQueue.size() + "]" : "";
+        Ui.toast(this, (step > 0 ? "下一首：" : "上一首：") + s.title);
+        Ui.bg(() -> {
+            String[] got = null;
+            try {
+                got = MusicApi.resolve(s);
+            } catch (Throwable ignored) {
+            }
+            final String[] g = got;
+            Ui.ui(() -> {
+                if (g == null || g[0].isEmpty()) {
+                    Ui.toast(this, "这首放不了，再点一次换下一首");
+                    return;
+                }
+                String title = s.title + (s.artist.isEmpty() ? "" : " - " + s.artist) + pos;
+                Intent i = streamIntent(this, g[0], title, MusicApi.refererOf(g[0]));
+                i.putExtra("music_title", s.title);
+                i.putExtra("music_artist", s.artist);
+                i.putExtra("music_id", s.id == null ? "" : s.id);
+                i.putExtra("music_src", s.source);
+                i.putExtra("music_album", s.album);
+                startActivity(i);
+                overridePendingTransition(0, 0);
+                finish();
+            });
+        });
+    }
+
     private void stepItem(int step) {
+        if (musicMode && MusicQueue.has()) {
+            musicStep(step);
+            return;
+        }
         if (queueIdx >= 0) {
             jumpBy(step);
             return;
@@ -2576,6 +2745,11 @@ public class PlayerActivity extends Activity {
         abB = -1;
         if (fromLocal) {
             openLocalExtras();
+            return;
+        }
+        if (liveUrl != null) {
+            // 直播模式：画面由 attach() 交给系统播放器，这里不需要再取流
+            if (titleTv != null && title != null) titleTv.setText(Ui.ellipsis(title, 24));
             return;
         }
         if (aid == 0 || cid == 0) {
@@ -3165,7 +3339,7 @@ public class PlayerActivity extends Activity {
     }
 
     private static String readText(File f) throws IOException {
-        byte[] raw = java.nio.file.Files.readAllBytes(f.toPath());
+        byte[] raw = Store.read(f);
         return new String(raw, java.nio.charset.Charset.forName("UTF-8"));
     }
 
@@ -3178,8 +3352,15 @@ public class PlayerActivity extends Activity {
         releasePlayer();
         try {
             player = new MediaPlayer();
-            player.setDataSource(this, android.net.Uri.parse(uri));
+            android.net.Uri u = android.net.Uri.parse(uri);
+            if (u != null && "file".equals(u.getScheme()) && u.getPath() != null) {
+                // 文件和后台录制的路径里有中文/空格/#，走解码后的裸路径最稳
+                player.setDataSource(u.getPath());
+            } else {
+                player.setDataSource(this, u);
+            }
             if (surface != null) player.setSurface(surface);
+            player.setOnVideoSizeChangedListener((mp, w, h) -> onVideoSize(w, h));
             player.setOnPreparedListener(mp -> {
                 prepared = true;
                 if (coverView != null) coverView.setVisibility(View.GONE);
@@ -3221,9 +3402,105 @@ public class PlayerActivity extends Activity {
         }
     }
 
+    /** 直播/串流入口：电视直播、网络电视台直接丢给系统播放器（原生支持 HLS）。 */
+    public static android.content.Intent streamIntent(android.content.Context c, String url, String name) {
+        return streamIntent(c, url, name, null);
+    }
+
+    /** referer 为空时按 B 站默认头；电台/音乐直链传各自站点，避免被防盗链掐掉。 */
+    public static android.content.Intent streamIntent(android.content.Context c, String url,
+                                                      String name, String referer) {
+        android.content.Intent i = new android.content.Intent(c, PlayerActivity.class);
+        i.putExtra("stream_url", url);
+        i.putExtra("title", name == null ? "直播" : name);
+        if (referer != null && !referer.isEmpty()) i.putExtra("stream_referer", referer);
+        return i;
+    }
+
+    private void attachLive(String url) {
+        attachLive(new String[]{url}, 0);
+    }
+
+    /** 多源直播：先在后台把主播放列表拆开挑一条能播的子清单，再交给系统播放器。 */
+    private void attachLive(final String[] sources, final int idx) {
+        final int at = Math.max(0, Math.min(idx, sources.length - 1));
+        final String raw = sources[at];
+        releasePlayer();
+        if (titleTv != null && sources.length > 1) {
+            titleTv.setText(title + "  ·  源 " + (at + 1) + "/" + sources.length);
+        }
+        Ui.bg(() -> {
+            String ref = getIntent().getStringExtra("stream_referer");
+            if (ref == null) ref = "";
+            String url = LiveUrl.best(raw, ref);
+            final String u = url;
+            final String r = ref;
+            Ui.ui(() -> startLive(u, r, sources, at));
+        });
+    }
+
+    private void startLive(final String url, final String ref, final String[] sources, final int at) {
+        livePlaying = url;
+        try {
+            player = new MediaPlayer();
+            player.setDataSource(this, android.net.Uri.parse(url),
+                    LiveUrl.liveHeaders(ref));
+            if (surface != null) player.setSurface(surface);
+            player.setOnVideoSizeChangedListener((mp, w, h) -> onVideoSize(w, h));
+            player.setOnPreparedListener(mp -> {
+                prepared = true;
+                if (coverView != null) coverView.setVisibility(View.GONE);
+                mp.start();
+                if (playTv != null) setPlayGlyph(true);
+                fitVideo();
+                applyAudioOnly();
+                handler.post(ticker);
+            });
+            player.setOnErrorListener((mp, what, extra) -> {
+                // 这条源挂了：同频道还有备用源就自动换，不用退出去重选
+                if (sources != null && at + 1 < sources.length) {
+                    Ui.toast(PlayerActivity.this, "源 " + (at + 1) + " 播不了，自动换源 " + (at + 2));
+                    attachLive(sources, at + 1);
+                    return true;
+                }
+                if (titleTv != null) titleTv.setText("直播源不可用");
+                Ui.toast(PlayerActivity.this, sources != null && sources.length > 1
+                        ? "这个频道的源都播不了，换一个台试试"
+                        : "这个直播源播不了，回上一页换个台");
+                return true;
+            });
+            player.setOnCompletionListener(mp -> {
+                if (playTv != null) setPlayGlyph(false);
+            });
+            player.prepareAsync();
+        } catch (Throwable t) {
+            if (sources != null && at + 1 < sources.length) {
+                attachLive(sources, at + 1);
+                return;
+            }
+            Ui.toast(this, "直播源打不开：" + (t.getMessage() == null ? "" : t.getMessage()));
+        }
+    }
+
     private void attach() {
         if (fromLocal) {
             attachLocal(getIntent().getStringExtra("local_uri"));
+            return;
+        }
+        String live = getIntent().getStringExtra("stream_url");
+        if (live != null && !live.isEmpty()) {
+            String[] all = getIntent().getStringArrayExtra("stream_urls");
+            if (all == null || all.length == 0) {
+                all = new String[]{live};
+            }
+            // 扩展/其它应用已经给出可直连的地址：别再拉整段去嗅探 m3u8，直接播
+            if (getIntent().getBooleanExtra("stream_direct", false)) {
+                releasePlayer();
+                String ref = getIntent().getStringExtra("stream_referer");
+                startLive(live, ref == null ? "" : ref, all, 0);
+                return;
+            }
+            attachLive(all, 0);
             return;
         }
         if (info == null || surface == null) return;
@@ -3660,6 +3937,155 @@ public class PlayerActivity extends Activity {
         return String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
     }
 
+    /* ---------------- 歌词（音乐模式） ---------------- */
+
+    /** 后台取歌词：先按音源 id，取不到再按「歌名 歌手」跨平台找一遍。 */
+    private void loadLyrics() {
+        final String mt = musicTitle, ma = musicArtist, mi = musicId;
+        final int msrc = musicSrc;
+        Thread t = new Thread(() -> {
+            String lrc = "";
+            try {
+                MusicApi.Song song = new MusicApi.Song();
+                song.title = mt;
+                song.artist = ma;
+                song.id = mi;
+                song.source = msrc;
+                lrc = MusicApi.lyric(song);
+            } catch (Throwable ignored) {
+            }
+            if (lrc == null || lrc.trim().isEmpty()) {
+                try {
+                    lrc = MusicApi.lyricByQuery(mt, ma);
+                } catch (Throwable ignored) {
+                }
+            }
+            final String got = lrc == null ? "" : lrc;
+            Ui.ui(() -> {
+                if (isFinishing()) return;
+                parseLrc(got);
+                if (lyrLines.isEmpty()) {
+                    showHint("这首没找到歌词");
+                    return;
+                }
+                lyrIdx = -1;
+                updateLyric();
+                showHint("歌词已加载 · " + lyrLines.size() + " 行");
+            });
+        }, "bw-lyric");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** LRC 解析：一行可以带多个时间标签，[ti:]/[ar:] 之类直接跳过。 */
+    private void parseLrc(String lrc) {
+        lyrTimes.clear();
+        lyrLines.clear();
+        if (lrc == null || lrc.trim().isEmpty()) return;
+        java.util.regex.Pattern P = java.util.regex.Pattern
+                .compile("(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?");
+        for (String raw : lrc.replace("\r", "").split("\n")) {
+            String line = raw.trim();
+            if (line.isEmpty()) continue;
+            java.util.List<Long> ts = new java.util.ArrayList<>();
+            while (line.startsWith("[")) {
+                int close = line.indexOf(']');
+                if (close <= 0) break;
+                String head = line.substring(1, close);
+                java.util.regex.Matcher m = P.matcher(head);
+                if (m.matches()) {
+                    long v = Long.parseLong(m.group(1)) * 60000L + Long.parseLong(m.group(2)) * 1000L;
+                    String frac = m.group(3);
+                    if (frac != null) {
+                        if (frac.length() == 1) v += Long.parseLong(frac) * 100;
+                        else if (frac.length() == 2) v += Long.parseLong(frac) * 10;
+                        else v += Long.parseLong(frac);
+                    }
+                    ts.add(v);
+                    line = line.substring(close + 1).trim();
+                } else {
+                    break;
+                }
+            }
+            if (ts.isEmpty() || line.isEmpty()) continue;
+            for (long v : ts) {
+                int at = lyrTimes.size();
+                while (at > 0 && lyrTimes.get(at - 1)[0] > v) at--;
+                lyrTimes.add(at, new long[]{v});
+                lyrLines.add(at, line);
+            }
+        }
+    }
+
+    /** 每 500ms 跟一次播放进度，换行才动界面。 */
+    private void updateLyric() {
+        if (!musicMode || lyricBox == null || lyrLines.isEmpty()) return;
+        int pos = 0;
+        try {
+            if (player != null && prepared) pos = player.getCurrentPosition();
+        } catch (Throwable ignored) {
+        }
+        int idx = -1;
+        for (int i = 0; i < lyrTimes.size(); i++) {
+            if (lyrTimes.get(i)[0] <= pos) idx = i;
+            else break;
+        }
+        if (idx == lyrIdx) {
+            if (lyricOn && lyricBox.getVisibility() != View.VISIBLE) lyricBox.setVisibility(View.VISIBLE);
+            return;
+        }
+        lyrIdx = idx;
+        lyrPrevTv.setText(idx > 0 ? lyrLines.get(idx - 1) : "");
+        lyrCurTv.setText(idx >= 0 ? lyrLines.get(idx) : ("♪ " + musicTitle));
+        lyrNextTv.setText(idx + 1 < lyrLines.size() ? lyrLines.get(idx + 1) : "");
+        lyricBox.setVisibility(lyricOn ? View.VISIBLE : View.GONE);
+    }
+
+    private void toggleLyric() {
+        lyricOn = !lyricOn;
+        Prefs.setBool("lyric_on", lyricOn);
+        if (lyricBtn != null) Ui.setIconAlpha(lyricBtn, lyricOn ? 1f : 0.42f);
+        if (lyricBox != null && !lyrLines.isEmpty()) {
+            lyricBox.setVisibility(lyricOn ? View.VISIBLE : View.GONE);
+        }
+        Ui.toast(this, lyricOn ? "歌词已开" : "歌词已关");
+    }
+
+    /** 点歌词 → 全屏看整首（带时间轴，当前行高亮）。 */
+    private void openLyricSheet() {
+        if (lyrLines.isEmpty()) {
+            Ui.toast(this, "还没有歌词");
+            loadLyrics();
+            return;
+        }
+        android.widget.ScrollView sc = new android.widget.ScrollView(this);
+        LinearLayout box = Ui.col(this);
+        box.setPadding(Ui.dp(this, 10), Ui.dp(this, 8), Ui.dp(this, 10), Ui.dp(this, 8));
+        int cur = lyrIdx;
+        for (int i = 0; i < lyrLines.size(); i++) {
+            LinearLayout r = Ui.row(this);
+            long ms = lyrTimes.get(i)[0];
+            TextView ts = Ui.text(this, fmt((int) (ms / 1000)), 8f, Ui.SUB);
+            r.addView(ts, new LinearLayout.LayoutParams(Ui.dp(this, 34),
+                    LinearLayout.LayoutParams.WRAP_CONTENT));
+            TextView tx = Ui.text(this, lyrLines.get(i), 9.5f, i == cur ? Ui.ACCENT : Ui.TEXT);
+            tx.setSingleLine(false);
+            if (i == cur) tx.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            r.addView(tx, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            box.addView(r);
+        }
+        sc.addView(box);
+        StringBuilder all = new StringBuilder();
+        for (String l : lyrLines) all.append(l).append('\n');
+        final String text = all.toString();
+        new AlertDialog.Builder(this)
+                .setTitle("歌词 · " + musicTitle)
+                .setView(sc)
+                .setPositiveButton("关闭", null)
+                .setNeutralButton("复制", (d, w) -> copyText(text))
+                .show();
+    }
+
     private void showHint(String text) {
         if (hintTv == null) return;
         hintTv.setText(text);
@@ -3693,6 +4119,13 @@ public class PlayerActivity extends Activity {
         int cw = frame.getWidth();
         int ch = frame.getHeight();
         if (cw <= 0 || ch <= 0) return;
+        if ((videoW <= 0 || videoH <= 0) && player != null) {
+            try {
+                videoW = player.getVideoWidth();
+                videoH = player.getVideoHeight();
+            } catch (Throwable ignored) {
+            }
+        }
         if (videoW <= 0 || videoH <= 0) {
             texture.setLayoutParams(new FrameLayout.LayoutParams(cw, ch));
             texture.setTranslationX(0);
@@ -3718,6 +4151,52 @@ public class PlayerActivity extends Activity {
         lp.gravity = Gravity.CENTER;
         texture.setLayoutParams(lp);
         applyTransform();
+    }
+
+    /** 画面尺寸就绪：先等比适配，再决定要不要为本地横向视频自动转屏。 */
+    private void onVideoSize(int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        videoW = w;
+        videoH = h;
+        if (coverView != null) coverView.setVisibility(View.GONE);
+        fitVideo();
+        if (Prefs.getInt("orient", 0) == 5) applyOrient();
+        if (fromLocal) autoOrientLocal(w, h);
+    }
+
+    /** 本地横向视频在竖屏下自动横过来；用户固定过方向或关掉开关就不动。 */
+    private void autoOrientLocal(int w, int h) {
+        if (!Prefs.getBool("local_autorotate", true)) return;
+        int o = Prefs.getInt("orient", 0);
+        if (o == 1 || o == 2 || o == 3 || o == 4) return;
+        if (w <= h || landscape) return;
+        if (getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE) return;
+        landscape = true;
+        try {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        } catch (Throwable ignored) {
+        }
+        handler.postDelayed(this::fitVideo, 350);
+        Ui.toast(this, "横向视频已自动转横屏；点「屏」可切回竖屏");
+    }
+
+    /** 手动按视频比例转屏：横片转横屏、竖片回竖屏。 */
+    private void orientByVideo() {
+        if (videoW <= 0 || videoH <= 0) {
+            Ui.toast(this, "还没读到画面尺寸，等画面出来再试");
+            return;
+        }
+        boolean land = videoW > videoH;
+        landscape = land;
+        try {
+            setRequestedOrientation(land
+                    ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        } catch (Throwable ignored) {
+        }
+        handler.postDelayed(this::fitVideo, 350);
+        Ui.toast(this, land ? "已按视频比例转横屏" : "已按视频比例转竖屏");
     }
 
     private void togglePlay() {
@@ -4342,7 +4821,12 @@ public class PlayerActivity extends Activity {
             });
             return;
         }
-        if (info == null || info.url == null || info.url.isEmpty()) {
+        final String castUrl;
+        if (livePlaying != null && !livePlaying.isEmpty()) {
+            castUrl = livePlaying;       // 直播流信息没有 info.url，之前会误报「还没取到流」
+        } else if (info != null && info.url != null && !info.url.isEmpty()) {
+            castUrl = info.url;
+        } else {
             Ui.toast(this, "还没取到流");
             return;
         }
@@ -4351,20 +4835,20 @@ public class PlayerActivity extends Activity {
             java.util.List<Cast.Device> ds = Cast.discover();
             Ui.ui(() -> {
                 if (ds.isEmpty()) {
-                    Ui.toast(this, "没找到投屏设备");
+                    Ui.toast(this, "没找到投屏设备：手机和电视要在同一个 Wi-Fi");
                     return;
                 }
                 String[] names = new String[ds.size()];
                 for (int i = 0; i < names.length; i++) names[i] = ds.get(i).name;
-                Sheet.list(this, "投屏到", names, 0, which -> castMode(ds.get(which)));
+                Sheet.list(this, "投屏到", names, 0, which -> castMode(ds.get(which), castUrl));
             });
         });
     }
 
-    private void castMode(Cast.Device d) {
+    private void castMode(Cast.Device d, final String sourceUrl) {
         String[] modes = {"仅画面", "含弹幕·竖屏", "含弹幕·横屏", "含弹幕·跟视频"};
         Sheet.list(this, "投屏方式", modes, 0, which -> {
-            String url = StreamServer.publishLan(info.url);
+            String url = StreamServer.publishLan(sourceUrl);
             if (url == null) {
                 Ui.toast(this, "没连上 Wi-Fi，投不了");
                 return;
@@ -4485,9 +4969,22 @@ public class PlayerActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (Prefs.getBool("bg_play", false)) {
+        // 默认允许后台播：收音机、音乐、电视、普通视频一视同仁
+        if (Prefs.getBool("bg_play", true)) {
             try {
-                if (player != null && prepared && player.isPlaying()) showPlayNotif();
+                // 视频类内容切到后台就摘掉画面，声音继续，回到前台再接回去
+                if (!ytMode && player != null && prepared && player.isPlaying()) {
+                    if (!audioOnly && surfaceDetached) surfaceDetached = false;
+                    if (!audioOnly) {
+                        try {
+                            player.setSurface(null);
+                            surfaceDetached = true;
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    showPlayNotif();
+                    bgUp = true;
+                }
             } catch (Throwable ignored) {
             }
             return;
@@ -4499,6 +4996,7 @@ public class PlayerActivity extends Activity {
             } catch (Throwable ignored) {
             }
         }
+        cancelPlayNotif();
     }
 
     @Override

@@ -45,6 +45,10 @@ public class VideoDetailActivity extends Activity {
     private boolean faved;
 
     private int sortMode = Prefs.getBool("reply_hot", true) ? 3 : 2;   // 2 时间，3 热度
+    /** 只看自己发的评论。 */
+    private boolean onlyMine = false;
+    /** 刚发出、还没进服务端列表的评论，先本地置顶显示。 */
+    private final java.util.List<Models.Comment> pendingMine = new java.util.ArrayList<>();
     /** 只看 UP 主本人的评论，热闹视频里先看他有没有回话。 */
     private boolean onlyUp = Prefs.getBool("reply_only_up", false);
     private int viewMode = 0;   // 0 标准，1 精简
@@ -77,7 +81,7 @@ public class VideoDetailActivity extends Activity {
             try {
                 final Models.Detail d = YoutubeMeta.detail(ytId);
                 detail = d;
-                Ui.ui(() -> {
+                Ui.ui(safe(() -> {
                     renderHead();
                     cmtBox.removeAllViews();
                     cmtBox.addView(Cards.empty(this, "YouTube 评论暂未接入，可点下方在 YouTube 打开"));
@@ -85,7 +89,7 @@ public class VideoDetailActivity extends Activity {
                     relBox.addView(Cards.empty(this, "相关视频请在 YouTube 页面查看"));
                     upBox.removeAllViews();
                     upBox.addView(Cards.empty(this, "频道主页请在 YouTube 页面查看"));
-                });
+                }));
             } catch (Throwable t) {
                 final String msg = Ui.msg(t, "读取失败");
                 Ui.ui(() -> {
@@ -152,6 +156,22 @@ public class VideoDetailActivity extends Activity {
         return s;
     }
 
+    /** 渲染兜底：数据畸形（缺字段、null 消息、空列表）只让当前页显示提示，不再整页闪退。 */
+    private Runnable safe(final Runnable r) {
+        return () -> {
+            try {
+                r.run();
+            } catch (Throwable t) {
+                final String msg = Ui.msg(t, t.getClass().getSimpleName());
+                try {
+                    list.removeAllViews();
+                    list.addView(Cards.empty(this, "这一页数据异常：" + msg + "（可返回重进或下拉刷新）"));
+                } catch (Throwable ignored) {
+                }
+            }
+        };
+    }
+
     private void load() {
         list.addView(Cards.empty(this, "正在读取视频信息…"));
         cmtBox.addView(Cards.empty(this, "正在读取评论…"));
@@ -176,7 +196,7 @@ public class VideoDetailActivity extends Activity {
                     tags = BiliApi.tags(bvid);
                 } catch (Throwable ignored) {
                 }
-                Ui.ui(this::renderHead);
+                Ui.ui(safe(this::renderHead));
                 loadComments();
                 loadRelated();
                 loadUp();
@@ -793,7 +813,7 @@ public class VideoDetailActivity extends Activity {
                 Ui.ui(() -> {
                     if (mode != sortMode) return;
                     comments = cp;
-                    renderComments();
+                    try { renderComments(); } catch (Throwable ignored) { }
                 });
             } catch (Throwable t) {
                 Ui.ui(() -> {
@@ -825,18 +845,29 @@ public class VideoDetailActivity extends Activity {
         upChip.setOnClickListener(v -> {
             onlyUp = !onlyUp;
             Prefs.setBool("reply_only_up", onlyUp);
-            renderComments();
+            try { renderComments(); } catch (Throwable ignored) { }
         });
         LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         ulp.leftMargin = Ui.dp(this, 4);
         tools.addView(upChip, ulp);
+        TextView mineChip = Ui.chip(this, "我的");
+        mineChip.setOnClickListener(v -> {
+            onlyMine = !onlyMine;
+            mineChip.setText(onlyMine ? "只看我" : "我的");
+            mineChip.setTextColor(onlyMine ? Ui.ACCENT : Ui.SUB);
+            try { renderComments(); } catch (Throwable ignored) { }
+        });
+        LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        mlp.leftMargin = Ui.dp(this, 4);
+        tools.addView(mineChip, mlp);
         viewChip = Ui.chip(this, viewMode == 0 ? "标准" : "精简");
         viewChip.setOnClickListener(v -> {
             viewMode = viewMode == 0 ? 1 : 0;
             viewChip.setText(viewMode == 0 ? "标准" : "精简");
             Ui.chipIcon(viewChip, viewChip.getText().toString(), Ui.SUB);
-            renderComments();
+            try { renderComments(); } catch (Throwable ignored) { }
         });
         LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -865,16 +896,43 @@ public class VideoDetailActivity extends Activity {
             return;
         }
         long up = detail == null ? 0 : detail.base.mid;
+        long me = Prefs.getLong("active_mid", 0);
+
+        // 服务端列表里已经有这条了就把本地副本撤掉（按 mid + 正文比对，rpid 只有服务端有）
+        for (int i = pendingMine.size() - 1; i >= 0; i--) {
+            Models.Comment p = pendingMine.get(i);
+            for (Models.Comment c : comments.list) {
+                String cm = c.message == null ? "" : c.message.trim();
+                String pm = p.message == null ? "" : p.message.trim();
+                if (!pm.isEmpty() && cm.equals(pm)) {
+                    pendingMine.remove(i);
+                    break;
+                }
+            }
+        }
+
         int shown = 0;
         int hidden = 0;
+        // 自己刚发的先顶上，避免热评/缓存里一时半会儿找不到
+        for (Models.Comment p : pendingMine) {
+            if (onlyUp && up > 0 && p.mid != up) continue;
+            shown++;
+            cmtBox.addView(commentCard(p), Cards.fullWidth(this, 4));
+        }
         for (Models.Comment c : comments.list) {
             if (onlyUp && up > 0 && c.mid != up) continue;
+            if (onlyMine && me > 0 && c.mid != me) continue;
             if (CommentFilter.hide(c, up)) {
                 hidden++;
                 continue;
             }
+            if (c.mid > 0 && c.mid == me) c.mine = true;
             shown++;
             cmtBox.addView(commentCard(c), Cards.fullWidth(this, 4));
+        }
+        if (onlyMine && shown == 0) {
+            cmtBox.addView(Cards.empty(this, pendingMine.isEmpty()
+                    ? "这一页没有你的评论 · 点「按时间」再翻翻" : "只有刚发的那条"));
         }
         if (onlyUp) {
             if (commentCount != null) commentCount.setText("UP 主 " + shown + " 条 / 共 "
@@ -952,6 +1010,12 @@ public class VideoDetailActivity extends Activity {
             name.setOnClickListener(v -> startActivity(SpaceActivity.intent(this, cm.mid, cm.name)));
         }
         head.addView(name, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        if (cm.mine || (cm.mid > 0 && cm.mid == Prefs.getLong("active_mid", 0))) {
+            cm.mine = true;
+            TextView me = Ui.chip(this, "我");
+            me.setTextColor(Ui.ACCENT);
+            head.addView(me);
+        }
         final boolean[] liked = {false};
         final TextView likeTv = Ui.iconText(this, "heart", Ui.num(cm.like), 8, Ui.SUB);
         likeTv.setPadding(Ui.dp(this, 5), 0, 0, 0);
@@ -1472,7 +1536,26 @@ public class VideoDetailActivity extends Activity {
             try {
                 String ex = Multi.run("reply", () -> BiliApi.sendReply(aid, msg, picsJson));
                 Ui.ui(() -> {
-                    Ui.toast(this, "评论成功" + (ex.isEmpty() ? "" : " · " + ex));
+                    Ui.toast(this, "已发表" + (ex.isEmpty() ? "" : " · " + ex)
+                            + " · 已置顶显示");
+                    // 热度排序经常不带新评论，发完自动切到按时间，自己那条才找得到
+                    if (sortMode != 2) {
+                        sortMode = 2;
+                        Prefs.setBool("reply_hot", false);
+                    }
+                    Models.Comment mine = new Models.Comment();
+                    Accounts.Account acc = Accounts.current();
+                    mine.mine = true;
+                    mine.message = msg;
+                    mine.ctime = System.currentTimeMillis() / 1000;
+                    mine.mid = Prefs.getLong("active_mid", 0);
+                    if (mine.mid <= 0 && acc != null) mine.mid = acc.mid;
+                    mine.name = acc == null || acc.name.isEmpty() ? "我" : acc.name;
+                    mine.face = acc == null ? "" : acc.avatar;
+                    mine.oid = aid;
+                    mine.type = 1;
+                    if (!msg.isEmpty()) pendingMine.add(0, mine);
+                    while (pendingMine.size() > 5) pendingMine.remove(pendingMine.size() - 1);
                     reloadComments();
                 });
             } catch (Throwable t) {

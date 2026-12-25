@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
 import android.text.method.ScrollingMovementMethod;
 import android.view.Gravity;
@@ -89,11 +90,24 @@ public final class Update {
                 info.code = o.optInt("versionCode", 0);
                 info.name = o.optString("versionName", "");
                 String legacy = o.optString("apkUrl", "");
-                info.github = o.optString("apkUrlGithub", legacy);
-                info.doubao = o.optString("apkUrlDoubao", legacy);
+                info.github = apkUrl(o.optString("apkUrlGithub", legacy));
+                info.doubao = apkUrl(o.optString("apkUrlDoubao", legacy));
                 info.notes = o.optString("notes", "");
                 info.size = o.optLong("size", 0);
                 info.sha = o.optString("sha256", "");
+                // 低安卓版本（< 7.0）用 minSdk 21 的兼容包，避免下载到装不上的常规包
+                if (Build.VERSION.SDK_INT < 24) {
+                    String lg = o.optString("apkLiteUrlGithub", o.optString("apkLiteUrl", ""));
+                    String ld = o.optString("apkLiteUrlDoubao", o.optString("apkLiteUrl", ""));
+                    if (!lg.isEmpty() || !ld.isEmpty()) {
+                        if (!lg.isEmpty()) info.github = lg;
+                        if (!ld.isEmpty()) info.doubao = ld;
+                        long ls = o.optLong("sizeLite", 0);
+                        String lh = o.optString("sha256Lite", "");
+                        if (ls > 0) info.size = ls;
+                        if (!lh.isEmpty()) info.sha = lh;
+                    }
+                }
                 if (info.code <= 0 || info.name.isEmpty()
                         || (info.github.isEmpty() && info.doubao.isEmpty())) {
                     throw new Exception("更新清单字段不完整");
@@ -105,6 +119,15 @@ public final class Update {
             final String fe = error;
             Ui.ui(() -> cb.onResult(fi, fe));
         });
+    }
+
+    /** 清单里偶尔会写成 /releases/tag/download/…（GitHub 上不存在，只会返回 404 网页），顺手纠正。 */
+    private static String apkUrl(String u) {
+        if (u == null || u.isEmpty()) return "";
+        String s = u.trim();
+        if (s.contains("/releases/tag/download/")) s = s.replace("/releases/tag/download/", "/releases/download/");
+        if (s.startsWith("http://github.com/")) s = "https://" + s.substring(7);
+        return s;
     }
 
     /** 启动时静默检查，3 天内只查一次；有新版本才弹窗。 */
@@ -176,31 +199,42 @@ public final class Update {
             try {
                 byte[] data = null;
                 Exception first = null;
-                if (!info.github.isEmpty()) {
-                    try {
-                        data = fetchBytes(info.github);
-                    } catch (Exception e) {
-                        first = e;
+                // 网络抖一下/半路断流很常见，整体再试一轮
+                for (int attempt = 0; attempt < 2 && data == null; attempt++) {
+                    if (!info.github.isEmpty()) {
+                        try {
+                            data = fetchBytes(info.github);
+                        } catch (Exception e) {
+                            first = e;
+                        }
                     }
-                }
-                if (data == null && !info.doubao.isEmpty()) {
-                    try {
-                        data = fetchBytes(info.doubao);
-                    } catch (Exception e) {
-                        if (first != null) {
-                            err = "下载失败，备用源也不行" + e.getMessage();
-                        } else {
-                            err = e.getMessage();
+                    if (data == null && !info.doubao.isEmpty()) {
+                        try {
+                            data = fetchBytes(info.doubao);
+                        } catch (Exception e) {
+                            err = first == null ? e.getMessage() : "下载失败，备用源也不行：" + e.getMessage();
+                        }
+                    }
+                    if (data == null && attempt == 0) {
+                        try {
+                            Thread.sleep(800);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            throw new Exception("已取消");
                         }
                     }
                 }
                 if (data == null) throw new Exception(err == null ? "下载链接为空" : err);
-                if (info.size > 0 && data.length != info.size) {
-                    throw new Exception("安装包大小不符（" + data.length + " / " + info.size + "）");
-                }
+                // 字节数只是参考值：清单里的 size 可能比 CDN 上的包旧，或被中转改写；
+                // 真正作数的是 SHA-256 与安装包本身。只有两个都没有时才拿大小兜底。
                 if (!info.sha.isEmpty()) {
                     String got = sha256(data);
-                    if (!got.equalsIgnoreCase(info.sha)) throw new Exception("SHA-256 校验失败");
+                    if (!got.equalsIgnoreCase(info.sha)) {
+                        throw new Exception("安装包校验失败：SHA-256 不一致（收到 "
+                                + data.length + " 字节）");
+                    }
+                } else if (info.size > 0 && Math.abs(data.length - info.size) > 4096) {
+                    throw new Exception("安装包大小不符（" + data.length + " / " + info.size + "）");
                 }
                 File dir = new File(a.getFilesDir(), "ext");
                 if (!dir.exists() && !dir.mkdirs()) throw new Exception("无法创建下载目录");
@@ -208,6 +242,16 @@ public final class Update {
                 FileOutputStream fos = new FileOutputStream(out);
                 fos.write(data);
                 fos.close();
+                // 落地后再确认一遍：包名要对、版本号不能倒退，否则安装器会拒装
+                android.content.pm.PackageInfo pi = a.getPackageManager()
+                        .getPackageArchiveInfo(out.getAbsolutePath(), 0);
+                if (pi == null) throw new Exception("安装包解析失败，文件可能不完整");
+                if (!a.getPackageName().equals(pi.packageName)) {
+                    throw new Exception("安装包包名不对（" + pi.packageName + "）");
+                }
+                if (info.code > 0 && pi.versionCode < info.code) {
+                    throw new Exception("安装包版本号比清单低（" + pi.versionCode + " < " + info.code + "）");
+                }
                 apk = out;
             } catch (Exception e) {
                 err = e.getMessage() == null ? e.toString() : e.getMessage();
@@ -247,26 +291,63 @@ public final class Update {
         }
     }
 
+    /**
+     * 取安装包字节。自己跟 302（CDN 短链会跳到签名地址，个别老 ROM 的
+     * HttpURLConnection 跟丢跳转，会把 2 字节的跳转体当成品），
+     * 显式要求不压缩，按 Content-Length 判断有没有被截断，最后确认是 APK 的 zip 头。
+     */
     private static byte[] fetchBytes(String url) throws Exception {
-        HttpURLConnection conn = null;
+        String cur = url;
+        for (int hop = 0; hop < 6; hop++) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(cur).openConnection();
+                conn.setConnectTimeout(12000);
+                conn.setReadTimeout(45000);
+                conn.setInstanceFollowRedirects(false);
+                conn.setRequestProperty("User-Agent", "BiliWatch-Updater");
+                conn.setRequestProperty("Accept", "application/vnd.android.package-archive,*/*");
+                conn.setRequestProperty("Accept-Encoding", "identity");
+                int code = conn.getResponseCode();
+                if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
+                    String loc = conn.getHeaderField("Location");
+                    if (loc == null || loc.isEmpty()) throw new Exception("跳转地址为空");
+                    cur = new URL(new URL(cur), loc).toString();
+                    continue;
+                }
+                if (code != 200 && code != 206) {
+                    throw new Exception("下载 HTTP " + code + "（" + host(cur) + "）");
+                }
+                long expect = conn.getContentLengthLong();
+                InputStream in = conn.getInputStream();
+                java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream(
+                        expect > 0 && expect < 8 * 1024 * 1024 ? (int) expect : 8192);
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+                in.close();
+                byte[] data = bos.toByteArray();
+                if (expect > 0 && data.length != expect) {
+                    throw new Exception("下载中断：收到 " + data.length + " / " + expect + " 字节");
+                }
+                if (data.length < 4 || data[0] != 'P' || data[1] != 'K') {
+                    throw new Exception("下载到的不是安装包（" + data.length
+                            + " 字节，来自 " + host(cur) + "）");
+                }
+                return data;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }
+        throw new Exception("跳转次数过多");
+    }
+
+    private static String host(String url) {
         try {
-            conn = (HttpURLConnection) new URL(url).openConnection();
-            conn.setConnectTimeout(12000);
-            conn.setReadTimeout(30000);
-            conn.setInstanceFollowRedirects(true);
-            conn.setRequestProperty("User-Agent", "BiliWatch-Updater");
-            conn.setRequestProperty("Accept", "application/vnd.android.package-archive,*/*");
-            int code = conn.getResponseCode();
-            if (code != 200 && code != 206) throw new Exception("下载 HTTP " + code);
-            InputStream in = conn.getInputStream();
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-            in.close();
-            return bos.toByteArray();
-        } finally {
-            if (conn != null) conn.disconnect();
+            String h = new URL(url).getHost();
+            return h == null ? url : h;
+        } catch (Throwable t) {
+            return url;
         }
     }
 

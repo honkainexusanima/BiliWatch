@@ -44,18 +44,29 @@ public final class Cast {
         try {
             ds = new DatagramSocket();
             ds.setSoTimeout(900);
-            String msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
-                    + "MAN: \"ssdp:discover\"\r\nMX: 2\r\nST: urn:schemas-upnp-org:device:MediaRenderer:1\r\n\r\n";
-            byte[] data = msg.getBytes("UTF-8");
+            // 三类都问一遍：有的电视只回 ssdp:all，有的只认 AVTransport
+            String[] sts = {
+                    "urn:schemas-upnp-org:device:MediaRenderer:1",
+                    "urn:schemas-upnp-org:service:AVTransport:1",
+                    "ssdp:all"
+            };
             InetAddress group = InetAddress.getByName("239.255.255.250");
             for (int i = 0; i < 3; i++) {
-                ds.send(new DatagramPacket(data, data.length, group, 1900));
+                for (String st : sts) {
+                    String msg = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n"
+                            + "MAN: \"ssdp:discover\"\r\nMX: 2\r\nST: " + st + "\r\n\r\n";
+                    byte[] data = msg.getBytes("UTF-8");
+                    try {
+                        ds.send(new DatagramPacket(data, data.length, group, 1900));
+                    } catch (Throwable ignored) {
+                    }
+                }
                 try {
-                    Thread.sleep(250);
+                    Thread.sleep(300);
                 } catch (Throwable ignored) {
                 }
             }
-            long end = System.currentTimeMillis() + 2200;
+            long end = System.currentTimeMillis() + 3000;
             while (System.currentTimeMillis() < end) {
                 byte[] buf = new byte[1024];
                 DatagramPacket p = new DatagramPacket(buf, buf.length);
@@ -100,17 +111,32 @@ public final class Cast {
         try {
             String xml = fetch(location);
             Matcher name = Pattern.compile("<friendlyName>(.*?)</friendlyName>", Pattern.DOTALL).matcher(xml);
-            Matcher ctl = Pattern.compile("<controlURL>(.*?)</controlURL>", Pattern.DOTALL).matcher(xml);
-            if (!ctl.find()) return null;
+            String path = null;
+            // 设备描述里通常有好几个 service（RenderingControl / ConnectionManager / AVTransport），
+            // 必须挑 AVTransport 的 controlURL，挑错了 SOAP 一定 401/500，表现就是「投屏没反应」
+            Matcher svc = Pattern.compile("<service>(.*?)</service>", Pattern.DOTALL).matcher(xml);
+            while (svc.find()) {
+                String block = svc.group(1);
+                if (block.contains("AVTransport")) {
+                    Matcher c = Pattern.compile("<controlURL>(.*?)</controlURL>", Pattern.DOTALL).matcher(block);
+                    if (c.find()) {
+                        path = c.group(1).trim();
+                        break;
+                    }
+                }
+            }
+            if (path == null) {
+                Matcher c = Pattern.compile("<controlURL>(.*?)</controlURL>", Pattern.DOTALL).matcher(xml);
+                if (!c.find()) return null;
+                path = c.group(1).trim();
+            }
             Device d = new Device();
             d.name = name.find() ? name.group(1).trim() : "电视";
-            String path = ctl.group(1).trim();
-            if (path.startsWith("http")) d.control = path;
-            else {
-                URL base = new URL(location);
-                String root = base.getProtocol() + "://" + base.getHost()
-                        + (base.getPort() > 0 ? ":" + base.getPort() : "");
-                d.control = path.startsWith("/") ? root + path : root + "/" + path;
+            if (path.startsWith("http")) {
+                d.control = path;
+            } else {
+                // 相对路径要相对「设备描述文件所在目录」解析，不是站点根
+                d.control = new URL(new URL(location), path).toString();
             }
             return d;
         } catch (Throwable t) {
@@ -161,15 +187,33 @@ public final class Cast {
 
     /** 让电视播放这个 U 盘可访问的地址。 */
     public static void play(Device d, String url, String title) throws Exception {
+        String safeTitle = escape(title == null ? "BiliWatch" : title);
+        String safeUrl = escape(url);
+        // protocolInfo 给通配，HLS/TS/MP4 都能过；写死 video/mp4 会让不少电视直接拒收
         String meta = "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" "
                 + "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" "
                 + "xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">"
                 + "<item id=\"1\" parentID=\"0\" restricted=\"1\"><dc:title>"
-                + escape(title) + "</dc:title><upnp:class>object.item.videoItem</upnp:class>"
-                + "<res protocolInfo=\"http-get:*:video/mp4:*\">" + escape(url) + "</res></item></DIDL-Lite>";
-        soap(d, "SetAVTransportURI", "<u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">"
-                + "<InstanceID>0</InstanceID><CurrentURI>" + escape(url) + "</CurrentURI>"
-                + "<CurrentURIMetaData>" + escape(meta) + "</CurrentURIMetaData></u:SetAVTransportURI>");
+                + safeTitle + "</dc:title><upnp:class>object.item.videoItem</upnp:class>"
+                + "<res protocolInfo=\"http-get:*:*:*\">" + safeUrl + "</res></item></DIDL-Lite>";
+        String setUri = "<u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">"
+                + "<InstanceID>0</InstanceID><CurrentURI>" + safeUrl + "</CurrentURI>"
+                + "<CurrentURIMetaData>" + escape(meta) + "</CurrentURIMetaData></u:SetAVTransportURI>";
+        try {
+            soap(d, "SetAVTransportURI", setUri);
+        } catch (Exception e) {
+            // 有的电视不认元数据，退回裸地址再试一次
+            soap(d, "SetAVTransportURI",
+                    "<u:SetAVTransportURI xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">"
+                            + "<InstanceID>0</InstanceID><CurrentURI>" + safeUrl + "</CurrentURI>"
+                            + "<CurrentURIMetaData></CurrentURIMetaData></u:SetAVTransportURI>");
+        }
+        try {
+            soap(d, "SetPlayMode",
+                    "<u:SetPlayMode xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">"
+                            + "<InstanceID>0</InstanceID><NewPlayMode>NORMAL</NewPlayMode></u:SetPlayMode>");
+        } catch (Throwable ignored) {
+        }
         soap(d, "Play", "<u:Play xmlns:u=\"urn:schemas-upnp-org:service:AVTransport:1\">"
                 + "<InstanceID>0</InstanceID><Speed>1</Speed></u:Play>");
         playing = d;

@@ -27,6 +27,10 @@ public class AccountsActivity extends Activity {
     private LinearLayout list;
     private LinearLayout dataBox;
     private LinearLayout acctBox;
+    /** 每个账号的公开概况：等级 / 关注 / 粉丝，按 mid 缓存。 */
+    private final java.util.Map<Long, long[]> stats = new java.util.HashMap<>();
+    private boolean statsOpen;
+    private boolean statsLoading;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -34,8 +38,10 @@ public class AccountsActivity extends Activity {
         Ui.applyMetrics(this);
         Backup.bootstrap(this);
         setContentView(build());
+        statsOpen = Prefs.getInt("acct_stats_open", 1) == 1;
         render();
         hydrate();
+        loadStats();
         loadData();
     }
 
@@ -61,6 +67,46 @@ public class AccountsActivity extends Activity {
         return root;
     }
 
+    /** 一行概括：Lv5 · 关注 12 · 粉丝 34；没读到就显示读取中。 */
+    private String statLine(long mid) {
+        long[] st = stats.get(mid);
+        if (st == null) return statsLoading ? "读取中…" : "Lv- · 关注 - · 粉丝 -";
+        return (st[0] >= 0 ? "Lv" + st[0] : "Lv-")
+                + (st[1] >= 0 ? " · 关注 " + Ui.num(st[1]) : " · 关注 -")
+                + (st[2] >= 0 ? " · 粉丝 " + Ui.num(st[2]) : " · 粉丝 -");
+    }
+
+    /** 逐个拉各账号的公开概况（不需要切 Cookie），拉完刷新列表。 */
+    private void loadStats() {
+        if (statsLoading) return;
+        statsLoading = true;
+        Ui.bg(() -> {
+            List<Accounts.Account> all = Accounts.list();
+            Accounts.Account cur = Accounts.current();
+            if (cur != null) {
+                boolean in = false;
+                for (Accounts.Account a : all) if (a.mid == cur.mid) in = true;
+                if (!in) all.add(0, cur);
+            }
+            boolean got = false;
+            for (Accounts.Account a : all) {
+                if (a.mid <= 0 || stats.containsKey(a.mid)) continue;
+                long[] st = BiliApi.briefStat(a.mid);
+                if (st[0] >= 0 || st[1] >= 0 || st[2] >= 0) {
+                    stats.put(a.mid, st);
+                    got = true;
+                }
+            }
+            final boolean changed = got;
+            Ui.ui(() -> {
+                statsLoading = false;
+                if (isFinishing()) return;
+                if (changed) render();
+                else render();
+            });
+        });
+    }
+
     /** 补齐缺失的昵称/头像，回来后再刷一遍列表。 */
     private void hydrate() {
         Ui.bg(() -> {
@@ -74,6 +120,21 @@ public class AccountsActivity extends Activity {
         Accounts.Account cur = Accounts.current();
         acctBox.addView(Cards.section(this, cur == null ? "当前：未登录" : "当前：" + cur.name));
         acctBox.addView(multiCard());
+
+        // 一键展开/折叠各账号的等级、关注、粉丝
+        LinearLayout foldBar = Ui.row(this);
+        foldBar.setPadding(0, Ui.dp(this, 4), 0, 0);
+        TextView who = Ui.text(this, statsLoading ? "正在读取账号数据…" : "等级 / 关注 / 粉丝",
+                8.5f, Ui.SUB);
+        foldBar.addView(who, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        TextView fold = Ui.pill(this, statsOpen ? "一键折叠" : "一键展开", false);
+        fold.setOnClickListener(v -> {
+            statsOpen = !statsOpen;
+            Prefs.setInt("acct_stats_open", statsOpen ? 1 : 0);
+            render();
+        });
+        foldBar.addView(fold, Ui.lp(Ui.dp(this, 58), Ui.dp(this, 22)));
+        acctBox.addView(foldBar, Cards.fullWidth(this, 4));
 
         List<Accounts.Account> all = Accounts.list();
         if (cur != null) {
@@ -95,6 +156,12 @@ public class AccountsActivity extends Activity {
             col.setPadding(Ui.dp(this, 8), 0, 0, 0);
             col.addView(Ui.bold(this, a.name, 10.5f, Ui.TEXT));
             col.addView(Ui.text(this, "UID " + a.mid, 8.5f, Ui.SUB));
+            final TextView stv = Ui.text(this, statLine(a.mid), 8.5f, Ui.SUB);
+            stv.setPadding(0, Ui.dp(this, 2), 0, 0);
+            stv.setVisibility(statsOpen ? View.VISIBLE : View.GONE);
+            stv.setOnClickListener(v -> stv.setVisibility(
+                    stv.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
+            col.addView(stv);
             card.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             boolean active = cur != null && cur.mid == a.mid;
             if (Multi.on()) {
@@ -134,6 +201,7 @@ public class AccountsActivity extends Activity {
 
         acctBox.addView(button("全部账号签到",
                 v -> startActivity(CheckinActivity.intent(this))));
+        acctBox.addView(button("一键互关（已关注跳过）", v -> confirmMutualFollow()));
         acctBox.addView(Cards.section(this, "登录与导入"));
         acctBox.addView(button("登录中心",
                 v -> startActivity(new Intent(this, LoginActivity.class))));
@@ -434,6 +502,65 @@ public class AccountsActivity extends Activity {
         return box;
     }
 
+    /** 账号之间互相关注：只补没关注的，逐对限速，可中途取消。 */
+    private void confirmMutualFollow() {
+        final List<Accounts.Account> all = Accounts.list();
+        int n = 0;
+        for (Accounts.Account a : all) if (a.mid > 0 && a.cookies != null && !a.cookies.isEmpty()) n++;
+        if (n < 2) {
+            Ui.toast(this, "至少要有 2 个已登录账号");
+            return;
+        }
+        final int total = n * (n - 1);
+        new AlertDialog.Builder(this)
+                .setTitle("一键互关")
+                .setMessage("共 " + n + " 个已登录账号，需要判断 " + total + " 对关系。\n"
+                        + "已经关注（含互关）的会跳过，只关注没关注的。\n"
+                        + "逐对之间有约 1 秒间隔，耗时约 " + Math.max(1, total) + " 秒，可随时取消。")
+                .setPositiveButton("开始", (d, w) -> startMutualFollow())
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void startMutualFollow() {
+        final TextView msg = Ui.text(this, "准备中…", 9.5f, Ui.TEXT);
+        msg.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
+        final boolean[] stop = {false};
+        final AlertDialog dlg = new AlertDialog.Builder(this)
+                .setTitle("互关中")
+                .setView(msg)
+                .setNegativeButton("中断", (d, w) -> stop[0] = true)
+                .setCancelable(false)
+                .create();
+        dlg.show();
+        final long[] last = {0};
+        new Thread(() -> {
+            MutualFollow.Result r = MutualFollow.run(new MutualFollow.Progress() {
+                @Override
+                public void onProgress(String line, int done, int total) {
+                    if (System.currentTimeMillis() - last[0] < 260 && done < total) return;
+                    last[0] = System.currentTimeMillis();
+                    final String s = done + "/" + total + "\n" + line;
+                    Ui.ui(() -> msg.setText(s));
+                }
+
+                @Override
+                public boolean cancelled() {
+                    return stop[0];
+                }
+            });
+            Ui.ui(() -> {
+                if (dlg.isShowing()) dlg.dismiss();
+                new AlertDialog.Builder(this)
+                        .setTitle("互关完成")
+                        .setMessage(r.summary())
+                        .setPositiveButton("好", null)
+                        .show();
+                render();
+            });
+        }, "mutual-follow").start();
+    }
+
     private View button(String text, View.OnClickListener click) {
         TextView b = Ui.accentButton(this, text);
         b.setOnClickListener(click);
@@ -480,7 +607,7 @@ public class AccountsActivity extends Activity {
         TextView tv = new TextView(this);
         tv.setTextSize(8.5f);
         tv.setTextColor(Ui.TEXT);
-        tv.setTextIsSelectable(true);
+        Ui.selectable(tv);
         tv.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8), Ui.dp(this, 8));
         tv.setText(BiliApi.loginInfo()
                 + "\n\n本页含登录凭证，仅自己可见。");

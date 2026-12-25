@@ -183,6 +183,28 @@ public final class BiliApi {
         return new long[]{d.optLong("following", 0), d.optLong("follower", 0)};
     }
 
+    /** 任意账号的公开概况：[等级, 关注数, 粉丝数]，单项拿不到填 -1（不需要该账号的 Cookie）。 */
+    public static long[] briefStat(long mid) {
+        long[] out = {-1, -1, -1};
+        if (mid <= 0) return out;
+        try {
+            JSONObject d = data(Net.get(Net.API + "/x/web-interface/card?mid=" + mid));
+            JSONObject card = d.optJSONObject("card");
+            if (card != null) {
+                JSONObject lv = card.optJSONObject("level_info");
+                if (lv != null) out[0] = lv.optInt("current_level", -1);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            long[] rel = relationStat(mid);
+            out[1] = rel[0];
+            out[2] = rel[1];
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
     /* ---------------- 首页流 ---------------- */
 
     public static List<Models.Video> recommend(int freshIdx) throws IOException {
@@ -595,7 +617,7 @@ public final class BiliApi {
         for (int t : tries) {
             String q = "?avid=" + aid + "&cid=" + cid + "&qn=" + t
                     + "&fnval=1&fnver=0&fourk=1&platform=pc&high_quality=1&gaia_source=pre-load&voice_balance=1";
-            JSONObject raw = Net.get(PLAYURL + q, uaFix());
+            JSONObject raw = playReq(q);
             Models.PlayInfo one = parsePlay(raw);
             if (qual == null && !one.qual.isEmpty()) qual = new java.util.ArrayList<>(one.qual);
             if (!one.url.isEmpty()) {
@@ -609,7 +631,7 @@ public final class BiliApi {
             for (int t : lows) {
                 String qh = "?avid=" + aid + "&cid=" + cid + "&qn=" + t
                         + "&fnval=0&fnver=0&platform=html5&high_quality=1";
-                Models.PlayInfo low = parsePlay(Net.get(PLAYURL + qh, uaFix()));
+                Models.PlayInfo low = parsePlay(playReq(qh));
                 if (qual == null && !low.qual.isEmpty()) qual = new java.util.ArrayList<>(low.qual);
                 if (!low.url.isEmpty()) {
                     info = low;
@@ -624,13 +646,49 @@ public final class BiliApi {
         return info;
     }
 
-    /** 取流接口对特殊机型 UA 会直接 -412，这里统一用常规手机 UA。 */
+    /** 只取音频轨（DASH 里的 AAC/FLAC）：音乐页兜底音源用，省流量也不怕视频被删。 */
+    public static String playAudio(long aid, long cid) throws IOException {
+        String q = "?avid=" + aid + "&cid=" + cid + "&qn=0&fnval=16&fnver=0&fourk=1"
+                + "&platform=pc&high_quality=1";
+        JSONObject r = playReq(q);
+        JSONObject d = r.optJSONObject("data");
+        JSONObject dash = d == null ? null : d.optJSONObject("dash");
+        JSONArray audios = dash == null ? null : dash.optJSONArray("audio");
+        String best = "";
+        long bestBw = -1;
+        for (int i = 0; audios != null && i < audios.length(); i++) {
+            JSONObject a = audios.optJSONObject(i);
+            if (a == null) continue;
+            String u = a.optString("baseUrl", a.optString("base_url", ""));
+            if (u.isEmpty()) continue;
+            long bw = a.optLong("bandwidth", 0);
+            if (bw > bestBw) {
+                bestBw = bw;
+                best = u;
+            }
+        }
+        return best.isEmpty() ? "" : url(best);
+    }
+
+    /** 取流请求：带 wbi 签名 + 设备一致 UA，遇到风控换指纹重打一次。 */
+    private static JSONObject playReq(String query) throws IOException {
+        String u = Net.sign(PLAYURL + query);
+        try {
+            return Net.get(u, uaFix());
+        } catch (IOException e) {
+            if (!Net.isRisk(e)) throw e;
+            Net.refreshFingerprint();
+            return Net.get(Net.sign(PLAYURL + query), uaFix());
+        }
+    }
+
+    /** 取流的请求头必须和本机 UA 一致：UA 与指纹对不上会被 -412 / 403。 */
     private static java.util.Map<String, String> uaFix() {
         java.util.Map<String, String> h = new java.util.HashMap<>();
-        h.put("User-Agent", "Mozilla/5.0 (Linux; Android 10; SM-G975F) AppleWebKit/537.36"
-                + " (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36");
+        h.put("User-Agent", Net.ua());
         h.put("Referer", "https://www.bilibili.com/");
-        // 不能把 Cookie 覆盖成空：登录态丢了会只拿到匿名画质，还会少 buvid3 被防盗链卡
+        h.put("Origin", "https://www.bilibili.com");
+        // Cookie 由 Net 统一带上（含 SESSDATA 与 buvid），这里不要覆盖
         return h;
     }
 
@@ -1110,6 +1168,122 @@ public final class BiliApi {
         return 0;
     }
 
+    /* ---------------- 网页扫码登录（手机 B 站扫一扫直接确认，不依赖 TV appkey） ---------------- */
+
+    /** 申请网页登录二维码：返回 [qrcode_key, 扫码内容]。 */
+    public static String[] webQrGenerate() throws IOException {
+        java.util.Map<String, String> h = new java.util.HashMap<>();
+        h.put("Referer", "https://www.bilibili.com/");
+        h.put("Origin", "https://www.bilibili.com");
+        JSONObject r = Net.get(Net.PASSPORT + "/x/passport-login/web/qrcode/generate"
+                + "?source=main-fe-header", h);
+        JSONObject d = data(r);
+        String key = d.optString("qrcode_key", "");
+        String url = d.optString("url", "");
+        if (key.isEmpty() || url.isEmpty()) throw new IOException("二维码数据为空");
+        return new String[]{key, url};
+    }
+
+    /** 轮询网页登录：0 成功并写入 Cookie；86101 未扫码；86090 已扫码待确认；86038 已过期。 */
+    public static int webQrPoll(String key) throws IOException {
+        java.util.Map<String, String> h = new java.util.HashMap<>();
+        h.put("Referer", "https://www.bilibili.com/");
+        h.put("Origin", "https://www.bilibili.com");
+        JSONObject r;
+        try {
+            Net.captureCookies(true);
+            r = Net.get(Net.PASSPORT + "/x/passport-login/web/qrcode/poll?qrcode_key="
+                    + Net.enc(key) + "&source=main-fe-header", h);
+        } finally {
+            Net.captureCookies(false);
+        }
+        int code = r.optInt("code", -1);
+        if (code != 0) return code;
+        JSONObject d = r.optJSONObject("data");
+        if (d == null) return -1;
+        int inner = d.optInt("code", -1);
+        if (inner == 0) {
+            String got = d.optString("url", "");
+            String sess = queryParam(got, "SESSDATA");
+            String jct = queryParam(got, "bili_jct");
+            String mid = queryParam(got, "DedeUserID");
+            // 有的场景只在 Set-Cookie 里给，两路都收
+            if (sess.isEmpty()) sess = Net.jarCookie("SESSDATA");
+            if (jct.isEmpty()) jct = Net.jarCookie("bili_jct");
+            if (mid.isEmpty()) mid = Net.jarCookie("DedeUserID");
+            String rt = d.optString("refresh_token", "");
+            if (!rt.isEmpty()) Prefs.set("refresh_token", rt);
+            if (sess.isEmpty() || mid.isEmpty()) {
+                // 码已经确认过但解析不出登录态：先看接口是不是已经认我们了
+                return loginNow() ? 0 : -4;
+            }
+            saveLogin(sess, jct, mid);
+            return 0;
+        }
+        if (inner == 86038) {
+            // 手机上确认得太晚时，码会在下一次轮询前过期；这时登录态其实已经生效，
+            // 先探一次登录状态，别急着换码
+            try {
+                Net.captureCookies(false);
+            } catch (Throwable ignored) {
+            }
+            if (loginNow()) return 0;
+            return 86038;
+        }
+        return inner;
+    }
+
+    /** 用轮询响应里的 Cookie 落库，并记住账号。 */
+    private static void saveLogin(String sess, String jct, String mid) {
+        Prefs.set("SESSDATA", Net.safe(sess));
+        Prefs.set("bili_jct", Net.safe(jct));
+        Prefs.set("DedeUserID", Net.safe(mid));
+        Prefs.remove("access_key");
+        try {
+            Models.User u = nav();
+            if (u.login) {
+                Prefs.set("active_name", u.name);
+                Prefs.set("active_avatar", u.face);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Accounts.rememberCurrent();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 当前是否已经是登录态（扫码确认后拿来做兜底判断）。 */
+    public static boolean loginNow() {
+        try {
+            Models.User u = nav();
+            if (u != null && u.login) {
+                try {
+                    Accounts.rememberCurrent();
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    /** 从 URL 查询串里取一个参数（已做 URL 解码）。 */
+    private static String queryParam(String url, String name) {
+        if (url == null || url.isEmpty()) return "";
+        int q = url.indexOf('?');
+        if (q < 0) return "";
+        String qs = url.substring(q + 1);
+        for (String kv : qs.split("&")) {
+            int eq = kv.indexOf('=');
+            if (eq <= 0) continue;
+            if (!kv.substring(0, eq).equals(name)) continue;
+            return Net.dec(kv.substring(eq + 1));
+        }
+        return "";
+    }
+
     /** 服务端注销当前 Cookie，再清本地会话；网络失败也一定清本地。 */
     public static void logout() {
         try {
@@ -1151,13 +1325,24 @@ public final class BiliApi {
         return sb.toString();
     }
 
-    public static String tvCodeText(int code) {
-        switch (code) {
+    public static String tvCodeText(int code) {        switch (code) {
             case 86101: return "已扫码，请在手机上点确认";
             case 86090: return "已扫码，请在手机上点确认";
             case 86038: return "二维码已失效，请刷新";
             case 86039: return "等待手机端扫码";
             case -101: return "账号未登录";
+            default: return "登录状态异常（" + code + "）";
+        }
+    }
+
+    /** 网页扫码的状态文案（86101 在这里是「还没扫」，与 TV 码相反）。 */
+    public static String webQrText(int code) {
+        switch (code) {
+            case 86101: return "等待手机扫码";
+            case 86090: return "已扫码，请在手机上点确认";
+            case 86038: return "二维码已失效，请刷新";
+            case -101: return "账号未登录";
+            case -4: return "登录信息不完整，重扫一次";
             default: return "登录状态异常（" + code + "）";
         }
     }
@@ -1943,20 +2128,19 @@ public final class BiliApi {
 
     /** 某个分组成员（tagid=0 是默认分组，-10 是特别关注）。 */
     public static List<Models.Item> tagMembers(long tagid, int pn) throws IOException {
-        try {
-            JSONObject r = Net.get(Net.API + "/x/relation/tag?tagid=" + tagid
-                    + "&pn=" + pn + "&ps=20");
-            if (r.optInt("code", -1) == 0) {
-                List<Models.Item> out = usersOf(data(r).optJSONArray("list"));
-                // 第一页空说明接口可能已下线，退回自己的关注列表按分组过滤；
-                // 后续页空就是真的到底了，不再多发一次请求。
-                if (!out.isEmpty() || pn > 1) return out;
-            }
-        } catch (Throwable ignored) {
+        JSONObject r = Net.get(Net.API + "/x/relation/tag?tagid=" + tagid
+                + "&pn=" + pn + "&ps=20");
+        int code = r.optInt("code", -1);
+        if (code != 0) throw new IOException(Net.codeMessage(code));
+        // 这个接口的 data 直接是成员数组（不是 {list:[...]}）；老代码按对象读，
+        // 每次都解析失败退到 followings，而 followings 的 tagid 参数 B 站早已忽略，
+        // 于是每个分组点进去都是「全部关注」。这里两种形状都认。
+        JSONArray arr = r.optJSONArray("data");
+        if (arr == null) {
+            JSONObject d = r.optJSONObject("data");
+            arr = d == null ? null : d.optJSONArray("list");
         }
-        long me = Prefs.getLong("active_mid", 0);
-        if (me <= 0) return new ArrayList<>();
-        return followings(me, pn, tagid);
+        return usersOf(arr);
     }
 
     /** 批量把用户放进某个分组（B 站这个接口是覆盖式：只保留传入的组）。 */
@@ -3268,7 +3452,7 @@ public final class BiliApi {
             // 离线缓存：字幕正文已存成本地 JSON
             String path = url.startsWith("file:") ? url.replaceFirst("file://", "").replaceFirst("file:", "") : url;
             java.io.File f = new java.io.File(path);
-            byte[] raw = java.nio.file.Files.readAllBytes(f.toPath());
+            byte[] raw = Store.read(f);
             try {
                 d = new JSONObject(new String(raw, java.nio.charset.Charset.forName("UTF-8")));
             } catch (Throwable t) {

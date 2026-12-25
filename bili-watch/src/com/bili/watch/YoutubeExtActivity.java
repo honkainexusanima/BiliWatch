@@ -27,13 +27,13 @@ import java.security.MessageDigest;
  * 下载/安装方式与扫码助手扩展一致，扩展与主应用使用同一签名证书。
  */
 public class YoutubeExtActivity extends Activity {
-    private static final String EXT_URL = "https://aka.doubaocdn.com/s/xKA9ivuQkp";
-    private static final String EXT_NAME = "BiliWatch-YouTube-ext-1.3.apk";
-    private static final long EXT_SIZE = 62960L;
+    private static final String EXT_URL = "https://aka.doubaocdn.com/s/d38YOKkwrw";
+    private static final String EXT_NAME = "BiliWatch-YouTube-ext-1.5.apk";
+    private static final long EXT_SIZE = 54782L;
     private static final String EXT_SHA =
-            "cd556514013488feb4328b496487f1072773316ada4789736a98e917e11c9dfd";
+            "0b9330fed5d833de43955a516fb94b266955ed2da560ea551dff05074ca85d01";
     private static final String EXT_PKG = "com.bili.watch.youtube";
-    private static final long EXT_VERSION = 4L;
+    private static final long EXT_VERSION = 6L;
     private static final String EXT_ACT = "com.bili.watch.youtube.YouTubeActivity";
     private static final String APK_MIME = "application/vnd.android.package-archive";
 

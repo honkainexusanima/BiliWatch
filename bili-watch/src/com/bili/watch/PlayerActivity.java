@@ -3493,6 +3493,13 @@ public class PlayerActivity extends Activity {
             if (all == null || all.length == 0) {
                 all = new String[]{live};
             }
+            // 扩展/其它应用已经给出可直连的地址：别再拉整段去嗅探 m3u8，直接播
+            if (getIntent().getBooleanExtra("stream_direct", false)) {
+                releasePlayer();
+                String ref = getIntent().getStringExtra("stream_referer");
+                startLive(live, ref == null ? "" : ref, all, 0);
+                return;
+            }
             attachLive(all, 0);
             return;
         }

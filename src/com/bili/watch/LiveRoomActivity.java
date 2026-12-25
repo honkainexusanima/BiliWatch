@@ -111,6 +111,46 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
     }
 
     /** 按当前清晰度重新取流并开播。 */
+    private TextView recChip;
+
+    /** B 站直播直接录当前这路流，存成 flv/ts 丢「本地文件 → 录制」。 */
+    private void toggleLiveRec() {
+        if (Recorder.running()) {
+            Recorder.stop();
+            Ui.toast(this, "正在收尾，马上保存");
+            if (recChip != null) recChip.setText("录制");
+            return;
+        }
+        if (url == null || url.isEmpty()) {
+            Ui.toast(this, "还没取到流，等一下再点");
+            return;
+        }
+        Ui.toast(this, "开始录制直播间");
+        if (recChip != null) recChip.setText("停录");
+        Recorder.start(this, url, "https://live.bilibili.com/", title == null ? "直播" : title,
+                new Recorder.Cb() {
+                    @Override
+                    public void tick(long bytes, int sec) {
+                        if (recChip != null && Recorder.running()) recChip.setText(Ui.dur(sec));
+                    }
+
+                    @Override
+                    public void done(java.io.File f, long bytes) {
+                        if (recChip != null) recChip.setText("录制");
+                        Ui.toast(LiveRoomActivity.this, "已保存 " + f.getName() + "（" + Ui.sizeText(bytes) + "）");
+                        android.content.Intent i = new android.content.Intent(LiveRoomActivity.this, FilesActivity.class);
+                        i.putExtra("tab", 3);
+                        startActivity(i);
+                    }
+
+                    @Override
+                    public void fail(String msg) {
+                        if (recChip != null) recChip.setText("录制");
+                        Ui.toast(LiveRoomActivity.this, "录制失败：" + (msg == null ? "未知原因" : msg));
+                    }
+                });
+    }
+
     private void load() {
         Ui.bg(() -> {
             String u = null;
@@ -139,6 +179,17 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         super.onResume();
         syncReserve();
         if (LiveReserve.count() > 0) LiveReserve.start(this);
+        // 从后台回来：关掉后台服务，画面接回去
+        try {
+            PlayService.stop(this);
+        } catch (Throwable ignored) {
+        }
+        if (mp != null && surface != null) {
+            try {
+                mp.setDisplay(surface.getHolder());
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     private View build() {
@@ -222,6 +273,9 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
         TextView reload = Ui.pill(this, "重载", false);
         reload.setOnClickListener(v -> start());
         ctrl.addView(reload, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
+        recChip = Ui.pill(this, "录制", false);
+        recChip.setOnClickListener(v -> toggleLiveRec());
+        ctrl.addView(recChip, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 26)));
         dmBox = Ui.col(this);
         dmBox.setPadding(Ui.dp(this, 6), Ui.dp(this, 2), Ui.dp(this, 6), Ui.dp(this, 2));
         dmBox.setOnClickListener(v -> {
@@ -464,7 +518,24 @@ public class LiveRoomActivity extends Activity implements SurfaceHolder.Callback
     }
 
     @Override
+    protected void onPause() {
+        super.onPause();
+        // 直播间也能后台听：画面摘下，声音继续，熄屏不断
+        try {
+            if (mp != null && mp.isPlaying()) {
+                try {
+                    mp.setDisplay(null);
+                } catch (Throwable ignored) {
+                }
+                PlayService.start(this, title == null || title.isEmpty() ? "直播间" : title, null, true);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    @Override
     protected void onDestroy() {
+        PlayService.stop(this);
         release();
         super.onDestroy();
     }

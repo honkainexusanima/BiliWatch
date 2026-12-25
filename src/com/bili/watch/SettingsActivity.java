@@ -312,6 +312,16 @@ public class SettingsActivity extends Activity {
                 v -> openScanTools()));
         out.add(it("账号", "网页登录", "账号密码登录",
                 v -> startActivity(new Intent(this, WebLoginActivity.class))));
+        // 媒体表：联网获取 + 本地缓存，这里给一个手动刷新的入口
+        out.add(it("媒体", "刷新电台/电视表",
+                "共 " + MediaData.stationCount(this) + " 个电台 · "
+                        + MediaData.channelCount(this) + " 个频道（联网更新）", v -> {
+                    Ui.toast(this, "正在联网更新媒体表…");
+                    Ui.bg(() -> {
+                        boolean ok = MediaData.refresh(this);
+                        Ui.ui(() -> Ui.toast(this, ok ? "媒体表已更新" : "更新失败，检查网络后重试"));
+                    });
+                }));
 
         // 播放
         out.add(it("首页", "恢复已屏蔽推荐", "清空隐藏与屏蔽名单", v -> {
@@ -345,7 +355,7 @@ public class SettingsActivity extends Activity {
                 v -> startActivity(new android.content.Intent(this, DockLayoutActivity.class))));
         out.add(it("播放", "画面模式", new String[]{"按比例适应", "拉伸铺满", "裁切铺满"}[Math.max(0, Math.min(2, Prefs.getInt("fit_mode", 0)))], v -> pickFit()));
         out.add(tg("播放", "播放时保持常亮", "keep_screen", true));
-        out.add(tg("播放", "后台播放", "bg_play", false));
+        out.add(tg("播放", "后台播放", "bg_play", true));
         out.add(tg("播放", "同步观看进度", "sync_history", true));
         out.add(tg("播放", "视频 AI 总结", "ai_summary", true));
         out.add(tg("隐私", "隐私模式（不记录观看）", "private_mode", false));

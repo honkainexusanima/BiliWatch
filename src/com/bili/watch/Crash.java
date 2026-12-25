@@ -16,13 +16,46 @@ import java.util.Locale;
 public final class Crash {
     private static final int MAX = 8;
 
-    /** 在 Application 里装一次；崩溃后照常交给系统处理。 */
+    /**
+     * 在 Application 里装一次。主线程崩溃不再弹系统「应用已停止」：先记栈，再提示一句，
+     * 然后自己冷启回主界面（页面级故障不再把整个 App 带走）；子线程崩溃照旧交给系统。
+     */
     public static void install(final Context c) {
         final Thread.UncaughtExceptionHandler old = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            boolean main = t != null && android.os.Looper.getMainLooper().getThread() == t;
             try {
                 save(t, e);
             } catch (Throwable ignored) {
+            }
+            if (main) {
+                try {
+                    Ui.toast(c, "页面出错，已记录并自动重启");
+                } catch (Throwable ignored) {
+                }
+                try {
+                    Thread.sleep(900);
+                } catch (Throwable ignored) {
+                }
+                try {
+                    android.content.Intent i = new android.content.Intent(c, MainActivity.class);
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                            | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                    // 先挂一个 400ms 后的闹钟把主界面拉起来，再杀自己：订单反了会被系统把启动取消掉
+                    android.app.PendingIntent pi = android.app.PendingIntent.getActivity(
+                            c, 90210, i, android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                                    | (android.os.Build.VERSION.SDK_INT >= 23
+                                    ? android.app.PendingIntent.FLAG_IMMUTABLE : 0));
+                    android.app.AlarmManager am =
+                            (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+                    if (am != null) {
+                        am.set(android.app.AlarmManager.RTC,
+                                System.currentTimeMillis() + 400, pi);
+                    }
+                } catch (Throwable ignored) {
+                }
+                android.os.Process.killProcess(android.os.Process.myPid());
+                return;
             }
             if (old != null) old.uncaughtException(t, e);
         });

@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -144,15 +145,51 @@ public class MenuActivity extends Activity {
         });
     }
 
-    /** 顶部账号行：未登录去登录，已登录进个人主页。 */
+    /**
+     * 顶部账号框：头像 + 昵称 + 关注/粉丝数，点进去是账号管理处（切换账号、签到都在里面）。
+     * 关注/粉丝原来各占一个磁贴，现在统一收进这一块。
+     */
     private View accountRow() {
         String name = Prefs.get("active_name", "");
-        return Ui.actionRow(this, "我", name.isEmpty() ? "未登录" : name,
-                name.isEmpty() ? "扫码或粘贴登录信息" : "UID " + mid() + " · 进个人主页",
-                v -> {
-                    if (name.isEmpty()) startActivity(new Intent(this, LoginActivity.class));
-                    else openTab(3);
+        LinearLayout card = Ui.row(this);
+        card.setBackground(Ui.glass(this, 16));
+        card.setPadding(Ui.dp(this, 9), Ui.dp(this, 8), Ui.dp(this, 9), Ui.dp(this, 8));
+
+        ImageView face = new Cards.RoundImageView(this, 20);
+        face.setBackgroundColor(Ui.isLight() ? 0xFFE3E9F0 : 0xFF20293A);
+        String avatar = Prefs.get("active_avatar", "");
+        if (!avatar.isEmpty()) ImageLoader.load(avatar, face, Ui.dp(this, 40));
+        card.addView(face, Ui.lp(Ui.dp(this, 40), Ui.dp(this, 40)));
+
+        LinearLayout col = Ui.col(this);
+        col.setPadding(Ui.dp(this, 8), 0, 0, 0);
+        col.addView(Ui.bold(this, name.isEmpty() ? "未登录" : name, 11.5f, Ui.TEXT));
+        final TextView sub = Ui.text(this,
+                name.isEmpty() ? "扫码或粘贴登录信息" : "UID " + mid() + " · 关注 / 粉丝读取中…",
+                8, Ui.SUB);
+        sub.setPadding(0, Ui.dp(this, 3), 0, 0);
+        col.addView(sub);
+        card.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        card.addView(Ui.text(this, "账号 ›", 8.5f, Ui.ACCENT));
+
+        if (!name.isEmpty()) {
+            final long mid = mid();
+            Ui.bg(() -> {
+                long[] st = BiliApi.briefStat(mid);
+                final String text = "UID " + mid
+                        + (st[1] >= 0 ? " · 关注 " + Ui.num(st[1]) : "")
+                        + (st[2] >= 0 ? " · 粉丝 " + Ui.num(st[2]) : "");
+                Ui.ui(() -> {
+                    if (isFinishing()) return;
+                    sub.setText(text);
                 });
+            });
+        }
+        card.setOnClickListener(v -> {
+            if (name.isEmpty()) startActivity(new Intent(this, LoginActivity.class));
+            else startActivity(new Intent(this, AccountsActivity.class));
+        });
+        return card;
     }
 
     private void openTab(int tab) {

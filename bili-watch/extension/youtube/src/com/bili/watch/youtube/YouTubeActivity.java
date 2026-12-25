@@ -40,7 +40,7 @@ import java.util.concurrent.Executors;
 
 /**
  * YouTube 扩展主界面：原生控件 + InnerTube 接口，完全不创建 WebView。
- * 浏览、搜索、频道、播放列表、历史、订阅都在这里；播放交给 YtPlayerActivity（MediaPlayer）。
+ * 浏览、搜索、频道、播放列表、历史、订阅都在这里；播放交给主程序 BiliWatch 的播放器。
  */
 public class YouTubeActivity extends Activity {
     static final int K_HOME = 0, K_TREND = 1, K_SUBS = 2, K_SEARCH = 3, K_CHANNEL = 4,
@@ -506,6 +506,11 @@ public class YouTubeActivity extends Activity {
         }
         row.addView(col, YtTheme.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
 
+        row.setOnLongClickListener(v -> {
+            if (it.type != YtItem.VIDEO) return false;
+            openDetail(it);
+            return true;
+        });
         row.setOnClickListener(v -> {
             if (it.type == YtItem.CHANNEL) {
                 selectTab(-1);
@@ -521,10 +526,14 @@ public class YouTubeActivity extends Activity {
     }
 
     private void openVideo(String id, String t) {
-        if (id == null || id.isEmpty()) return;
-        Intent i = new Intent(this, YtPlayerActivity.class);
-        i.putExtra("video_id", id);
-        if (t != null) i.putExtra("title", t);
+        YtPlay.open(this, id, t);
+    }
+
+    /** 长按一条视频：看简介、评论、点赞、订阅（详情页不带播放器）。 */
+    private void openDetail(YtItem it) {
+        Intent i = new Intent(this, YtDetailActivity.class);
+        i.putExtra("video_id", it.id);
+        i.putExtra("title", it.title);
         startActivity(i);
     }
 

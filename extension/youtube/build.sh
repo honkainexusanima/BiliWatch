@@ -23,14 +23,14 @@ javac -source 8 -target 8 -encoding UTF-8 \
 
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
 "$JDK/bin/java" -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 \
-  --release --min-api 21 --lib "$AJ" --pg-conf "$EXT/proguard-rules.pro" \
+  --release --min-api 19 --lib "$AJ" --pg-conf "$EXT/proguard-rules.pro" \
   --output "$OUT/dex" @"$OUT/classes.txt"
 
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 (cd "$OUT/dex" && zip -q -j "$OUT/unsigned.apk" classes.dex)
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 "$BT/apksigner" sign --ks "$ROOT/keystore.jks" --ks-pass pass:biliwatch \
-  --key-pass pass:biliwatch --out "$OUT/BiliWatch-YouTube-ext-1.2.apk" "$OUT/aligned.apk"
-"$BT/zipalign" -c 4 "$OUT/BiliWatch-YouTube-ext-1.2.apk"
-echo "OK: $OUT/BiliWatch-YouTube-ext-1.2.apk"
-ls -lh "$OUT/BiliWatch-YouTube-ext-1.2.apk"
+  --key-pass pass:biliwatch --out "$OUT/BiliWatch-YouTube-ext-1.5.apk" "$OUT/aligned.apk"
+"$BT/zipalign" -c 4 "$OUT/BiliWatch-YouTube-ext-1.5.apk"
+echo "OK: $OUT/BiliWatch-YouTube-ext-1.5.apk"
+ls -lh "$OUT/BiliWatch-YouTube-ext-1.5.apk"
