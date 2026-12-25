@@ -21,10 +21,6 @@ import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
-import android.webkit.CookieManager;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.FrameLayout;
@@ -523,43 +519,11 @@ public class PlayerActivity extends Activity {
         if (musicMode) loadLyrics();
     }
 
-    /** 复用播放页的窗口、沉浸式、横竖屏与返回行为，画面用 YouTube 官方 IFrame Player。 */
+    /** YouTube 交给扩展包的原生播放器（1.3 起扩展不再用 WebView），主应用只负责转场。 */
     private void setupYoutube(String id) {
         ytMode = true;
-        if (Prefs.getBool("keep_screen", true)) {
-            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        }
-        FrameLayout root = Ui.pageRoot(this);
-        LinearLayout page = Ui.col(this);
-        page.setPadding(Ui.dp(this, 2), Ui.statusH(this), Ui.dp(this, 2), 0);
-        String t = getIntent().getStringExtra("title");
-        page.addView(Ui.topBar(this, t == null || t.isEmpty() ? "YouTube" : t,
-                v -> finish(), null));
-        WebView web = new WebView(this);
-        web.setBackgroundColor(0xFF000000);
-        String ck = getIntent().getStringExtra("youtube_cookie");
-        if (ck != null && !ck.isEmpty()) {
-            CookieManager cm = CookieManager.getInstance();
-            cm.setAcceptCookie(true);
-            cm.setCookie("https://www.youtube.com", ck);
-            cm.flush();
-        }
-        WebSettings ws = web.getSettings();
-        ws.setJavaScriptEnabled(true);
-        ws.setDomStorageEnabled(true);
-        ws.setMediaPlaybackRequiresUserGesture(false);
-        ws.setAllowFileAccess(false);
-        ws.setAllowContentAccess(false);
-        ws.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        ws.setUserAgentString("Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 "
-                + "(KHTML, like Gecko) Chrome/120 Mobile Safari/537.36");
-        web.setWebViewClient(new WebViewClient());
-        page.addView(web, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
-        root.addView(page, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-        setContentView(root);
-        web.loadUrl("https://www.youtube.com/embed/" + id
-                + "?autoplay=1&playsinline=1&rel=0&modestbranding=1&enablejsapi=1");
+        YoutubeExtActivity.open(this, id);
+        finish();
     }
 
     private View build() {

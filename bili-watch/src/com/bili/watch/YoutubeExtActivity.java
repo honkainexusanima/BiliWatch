@@ -27,13 +27,13 @@ import java.security.MessageDigest;
  * 下载/安装方式与扫码助手扩展一致，扩展与主应用使用同一签名证书。
  */
 public class YoutubeExtActivity extends Activity {
-    private static final String EXT_URL = "https://aka.doubaocdn.com/s/FHuKbXDGxn";
-    private static final String EXT_NAME = "BiliWatch-YouTube-ext-1.2.apk";
-    private static final long EXT_SIZE = 38384L;
+    private static final String EXT_URL = "https://aka.doubaocdn.com/s/vKqTyR2vto";
+    private static final String EXT_NAME = "BiliWatch-YouTube-ext-1.3.apk";
+    private static final long EXT_SIZE = 62960L;
     private static final String EXT_SHA =
-            "6764404b716ad1a7e40c5c758eadfba326f5ab24e9b9eb69eb096012dd93236e";
+            "c93f0ba6612fa78cb8559e01fa1d12a2ee4b98a85484053b50a063370787f6bf";
     private static final String EXT_PKG = "com.bili.watch.youtube";
-    private static final long EXT_VERSION = 3L;
+    private static final long EXT_VERSION = 4L;
     private static final String EXT_ACT = "com.bili.watch.youtube.YouTubeActivity";
     private static final String APK_MIME = "application/vnd.android.package-archive";
 
@@ -48,8 +48,13 @@ public class YoutubeExtActivity extends Activity {
 
     /** 已安装且签名一致时直接进入扩展页；未安装才落到下载/管理页。 */
     public static void open(Activity a) {
+        open(a, null);
+    }
+
+    /** 带视频 ID 打开扩展：扩展内部会用原生播放器直接播，不再走 WebView。 */
+    public static void open(Activity a, String videoId) {
         if (installed(a) && signaturesMatch(a)) {
-            launch(a);
+            launch(a, videoId);
         } else {
             a.startActivity(intent(a));
         }
@@ -73,9 +78,14 @@ public class YoutubeExtActivity extends Activity {
     }
 
     private static void launch(Activity a) {
+        launch(a, null);
+    }
+
+    private static void launch(Activity a, String videoId) {
         Intent i = new Intent();
         i.setClassName(EXT_PKG, EXT_ACT);
         i.putExtra("host_package", a.getPackageName());
+        if (videoId != null && !videoId.isEmpty()) i.putExtra("youtube_id", videoId);
         a.startActivity(i);
         a.overridePendingTransition(0, 0);
     }
@@ -153,9 +163,9 @@ public class YoutubeExtActivity extends Activity {
         hero.setPadding(Ui.dp(this, 9), Ui.dp(this, 8), Ui.dp(this, 9), Ui.dp(this, 8));
         LinearLayout head = Ui.row(this);
         head.addView(Ui.bold(this, "YouTube", 14, Ui.TEXT), Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        head.addView(Ui.text(this, "扩展包 1.2", 8, Ui.ACCENT));
+        head.addView(Ui.text(this, "扩展包 1.3", 8, Ui.ACCENT));
         hero.addView(head);
-        TextView desc = Ui.text(this, "首页、热门、订阅、搜索、播放与账号，均走 YouTube 官方页面。", 8.5f, Ui.SUB);
+        TextView desc = Ui.text(this, "原生界面 + 官方 InnerTube 接口，播放走系统播放器，不依赖 WebView。", 8.5f, Ui.SUB);
         desc.setLineSpacing(Ui.dp(this, 1), 1.2f);
         desc.setPadding(0, Ui.dp(this, 4), 0, 0);
         hero.addView(desc);
@@ -181,7 +191,7 @@ public class YoutubeExtActivity extends Activity {
         }
 
         body.addView(Ui.text(this,
-                "下载校验大小与 SHA-256；Cookie 只留在扩展目录。网络不通先检查网络。",
+                "下载会校验大小与 SHA-256；Cookie 只留在扩展目录。1.3 起不再用 WebView，界面与播放都在扩展内完成。",
                 8, Ui.SUB), Cards.fullWidth(this, 6));
     }
 
@@ -190,7 +200,7 @@ public class YoutubeExtActivity extends Activity {
         card.setBackground(Ui.glass(this, 12));
         card.setPadding(Ui.dp(this, 8), Ui.dp(this, 7), Ui.dp(this, 8), Ui.dp(this, 7));
         LinearLayout head = Ui.row(this);
-        head.addView(Ui.bold(this, "YouTube 扩展 1.2", 10.5f, Ui.TEXT),
+        head.addView(Ui.bold(this, "YouTube 扩展 1.3", 10.5f, Ui.TEXT),
                 Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         head.addView(Ui.text(this, size(EXT_SIZE), 8, Ui.SUB));
         card.addView(head);
