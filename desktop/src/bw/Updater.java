@@ -10,7 +10,7 @@ import java.nio.charset.StandardCharsets;
 
 /** 桌面版更新检查：读 BiliWatch-update 的 update.json，比对 desktop.versionName。 */
 final class Updater {
-    static final String VERSION = "2.9.239";
+    static final String VERSION = "2.9.240";
     static final String MANIFEST =
             "https://raw.githubusercontent.com/honkainexusanima/BiliWatch-update/main/update.json";
     static final String FALLBACK_RELEASE =

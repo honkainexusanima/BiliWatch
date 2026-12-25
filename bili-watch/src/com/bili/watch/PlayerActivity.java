@@ -1124,8 +1124,21 @@ public class PlayerActivity extends Activity {
                 "复制 AV 号", "复制 CID", "打开网页版",
                 "跳到指定时间", "跳到百分比", "字幕偏移", "弹幕透明度", "倍速快捷",
                 "复制带时间点的链接", "视频信息", "切换画面模式", "屏幕常亮", "回到开头",
-                "清除本视频记忆", "截图保存（离线目录）"};
+                "清除本视频记忆", "截图保存（离线目录）",
+                "本地视频自动横屏：" + (Prefs.getBool("local_autorotate", true) ? "开" : "关"),
+                "按视频比例转屏"};
+        final int tailAuto = items.length - 2, tailOrient = items.length - 1;
         Sheet.list(this, Ui.ellipsis(title, 14), items, -1, which -> {
+            if (which == tailAuto) {
+                boolean on = !Prefs.getBool("local_autorotate", true);
+                Prefs.setBool("local_autorotate", on);
+                Ui.toast(this, on ? "本地横向视频会自动转横屏" : "不再自动转屏，改用「屏」手动切");
+                return;
+            }
+            if (which == tailOrient) {
+                orientByVideo();
+                return;
+            }
             switch (which) {
                 case 0:
                     if (bvid.isEmpty()) {
@@ -3347,6 +3360,7 @@ public class PlayerActivity extends Activity {
                 player.setDataSource(this, u);
             }
             if (surface != null) player.setSurface(surface);
+            player.setOnVideoSizeChangedListener((mp, w, h) -> onVideoSize(w, h));
             player.setOnPreparedListener(mp -> {
                 prepared = true;
                 if (coverView != null) coverView.setVisibility(View.GONE);
@@ -3432,6 +3446,7 @@ public class PlayerActivity extends Activity {
             player.setDataSource(this, android.net.Uri.parse(url),
                     LiveUrl.liveHeaders(ref));
             if (surface != null) player.setSurface(surface);
+            player.setOnVideoSizeChangedListener((mp, w, h) -> onVideoSize(w, h));
             player.setOnPreparedListener(mp -> {
                 prepared = true;
                 if (coverView != null) coverView.setVisibility(View.GONE);
@@ -4097,6 +4112,13 @@ public class PlayerActivity extends Activity {
         int cw = frame.getWidth();
         int ch = frame.getHeight();
         if (cw <= 0 || ch <= 0) return;
+        if ((videoW <= 0 || videoH <= 0) && player != null) {
+            try {
+                videoW = player.getVideoWidth();
+                videoH = player.getVideoHeight();
+            } catch (Throwable ignored) {
+            }
+        }
         if (videoW <= 0 || videoH <= 0) {
             texture.setLayoutParams(new FrameLayout.LayoutParams(cw, ch));
             texture.setTranslationX(0);
@@ -4122,6 +4144,52 @@ public class PlayerActivity extends Activity {
         lp.gravity = Gravity.CENTER;
         texture.setLayoutParams(lp);
         applyTransform();
+    }
+
+    /** 画面尺寸就绪：先等比适配，再决定要不要为本地横向视频自动转屏。 */
+    private void onVideoSize(int w, int h) {
+        if (w <= 0 || h <= 0) return;
+        videoW = w;
+        videoH = h;
+        if (coverView != null) coverView.setVisibility(View.GONE);
+        fitVideo();
+        if (Prefs.getInt("orient", 0) == 5) applyOrient();
+        if (fromLocal) autoOrientLocal(w, h);
+    }
+
+    /** 本地横向视频在竖屏下自动横过来；用户固定过方向或关掉开关就不动。 */
+    private void autoOrientLocal(int w, int h) {
+        if (!Prefs.getBool("local_autorotate", true)) return;
+        int o = Prefs.getInt("orient", 0);
+        if (o == 1 || o == 2 || o == 3 || o == 4) return;
+        if (w <= h || landscape) return;
+        if (getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE) return;
+        landscape = true;
+        try {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
+        } catch (Throwable ignored) {
+        }
+        handler.postDelayed(this::fitVideo, 350);
+        Ui.toast(this, "横向视频已自动转横屏；点「屏」可切回竖屏");
+    }
+
+    /** 手动按视频比例转屏：横片转横屏、竖片回竖屏。 */
+    private void orientByVideo() {
+        if (videoW <= 0 || videoH <= 0) {
+            Ui.toast(this, "还没读到画面尺寸，等画面出来再试");
+            return;
+        }
+        boolean land = videoW > videoH;
+        landscape = land;
+        try {
+            setRequestedOrientation(land
+                    ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        } catch (Throwable ignored) {
+        }
+        handler.postDelayed(this::fitVideo, 350);
+        Ui.toast(this, land ? "已按视频比例转横屏" : "已按视频比例转竖屏");
     }
 
     private void togglePlay() {
