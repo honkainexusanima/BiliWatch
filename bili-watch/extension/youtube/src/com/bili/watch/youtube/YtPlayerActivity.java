@@ -398,11 +398,15 @@ public class YtPlayerActivity extends Activity {
         state.setOnClickListener(null);
         try {
             mp = new MediaPlayer();
-            mp.setAudioAttributes(new AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(s.audio ? AudioAttributes.CONTENT_TYPE_MUSIC
-                            : AudioAttributes.CONTENT_TYPE_MOVIE)
-                    .build());
+            if (Build.VERSION.SDK_INT >= 21) {
+                mp.setAudioAttributes(new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(s.audio ? AudioAttributes.CONTENT_TYPE_MUSIC
+                                : AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .build());
+            } else {
+                mp.setAudioStreamType(android.media.AudioManager.STREAM_MUSIC);
+            }
             Map<String, String> h = new HashMap<>();
             h.put("User-Agent", Yt.WEB.ua);
             h.put("Referer", Yt.BASE + "/");

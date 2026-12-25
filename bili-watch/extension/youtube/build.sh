@@ -23,7 +23,7 @@ javac -source 8 -target 8 -encoding UTF-8 \
 
 find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
 "$JDK/bin/java" -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 \
-  --release --min-api 21 --lib "$AJ" --pg-conf "$EXT/proguard-rules.pro" \
+  --release --min-api 19 --lib "$AJ" --pg-conf "$EXT/proguard-rules.pro" \
   --output "$OUT/dex" @"$OUT/classes.txt"
 
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
