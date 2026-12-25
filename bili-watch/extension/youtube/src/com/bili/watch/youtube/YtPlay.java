@@ -36,10 +36,13 @@ final class YtPlay {
                 Intent i = new Intent();
                 i.setClassName(MAIN_PKG, MAIN_PLAYER);
                 i.putExtra("stream_url", s.url);
+                // 直播是主播放列表（一个清单里挂多档子清单），必须让主程序拆开挑一条；
+                // 只有 mp4 直链才走「直连不嗅探」，否则等于先下整片。
+                boolean hls = isHls(s);
                 String name = title != null && !title.isEmpty() ? title : p.title;
                 i.putExtra("title", name == null || name.isEmpty() ? "YouTube" : name);
                 i.putExtra("stream_referer", "https://www.youtube.com/");
-                i.putExtra("stream_direct", true);
+                if (!hls) i.putExtra("stream_direct", true);
                 try {
                     a.startActivity(i);
                 } catch (Throwable e) {
@@ -49,6 +52,13 @@ final class YtPlay {
         }, "yt-play");
         t.setDaemon(true);
         t.start();
+    }
+
+    private static boolean isHls(Yt.Stream s) {
+        String m = s.mime == null ? "" : s.mime.toLowerCase();
+        String u = s.url == null ? "" : s.url.toLowerCase();
+        return m.contains("mpegurl") || m.contains("m3u8") || u.contains(".m3u8")
+                || u.contains("/manifest/hls") || (s.label != null && s.label.contains("HLS"));
     }
 
     private static void toast(Context c, String s) {
