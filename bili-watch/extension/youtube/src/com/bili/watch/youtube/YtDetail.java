@@ -116,6 +116,7 @@ final class YtDetail {
     static YtFeed comments(JSONObject resp) {
         YtFeed f = new YtFeed();
         if (resp == null) return f;
+        f.collectPayloads(resp, 0);
         Object root = resp.opt("onResponseReceivedEndpoints");
         if (root == null) root = resp;
         f.scan(root);

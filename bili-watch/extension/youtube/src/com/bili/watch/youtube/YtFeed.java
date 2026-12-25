@@ -16,12 +16,36 @@ import java.util.List;
 final class YtFeed {
     final List<YtItem> items = new ArrayList<>();
     String cont;
+    /** 新版评论正文不在 commentThreadRenderer 里，而是 frameworkUpdates 里按 key 存，先收表再配。 */
+    final java.util.HashMap<String, JSONObject> cPay = new java.util.HashMap<>();
 
     static YtFeed of(JSONObject resp) {
         YtFeed f = new YtFeed();
         if (resp == null) return f;
+        f.collectPayloads(resp, 0);
         f.scan(resp);
         return f;
+    }
+
+    void collectPayloads(Object node, int depth) {
+        if (node == null || depth > 24) return;
+        if (node instanceof JSONArray) {
+            JSONArray a = (JSONArray) node;
+            for (int i = 0; i < a.length(); i++) collectPayloads(a.opt(i), depth + 1);
+            return;
+        }
+        if (!(node instanceof JSONObject)) return;
+        JSONObject o = (JSONObject) node;
+        JSONObject p = o.optJSONObject("commentEntityPayload");
+        if (p != null) {
+            String k = p.optString("key", "");
+            if (!k.isEmpty()) cPay.put(k, p);
+        }
+        java.util.Iterator<String> it = o.keys();
+        while (it.hasNext()) {
+            Object v = o.opt(it.next());
+            if (v instanceof JSONObject || v instanceof JSONArray) collectPayloads(v, depth + 1);
+        }
     }
 
     /** 只看某个键底下的内容（例如详情页的 related、评论区的 continuationItems）。 */
@@ -52,6 +76,14 @@ final class YtFeed {
         if (!(node instanceof JSONObject)) return;
         JSONObject o = (JSONObject) node;
 
+        if (o.has("lockupViewModel")) {
+            addLockup(o.optJSONObject("lockupViewModel"));
+            return;
+        }
+        if (o.has("shortsLockupViewModel")) {
+            addShorts(o.optJSONObject("shortsLockupViewModel"));
+            return;
+        }
         if (o.has("videoRenderer")) {
             addVideo(o.optJSONObject("videoRenderer"));
             return;
@@ -112,6 +144,161 @@ final class YtFeed {
         if (cmd == null) return null;
         String t = cmd.optString("token", "");
         return t.isEmpty() ? null : t;
+    }
+
+    /** 2026 版网页/移动端统一用 lockupViewModel 表示视频、播放列表、频道。 */
+    private void addLockup(JSONObject lv) {
+        if (lv == null) return;
+        String id = lv.optString("contentId", "");
+        if (id.isEmpty()) return;
+        String ct = lv.optString("contentType", "");
+        // RD 开头是自动混音（Mix），要 watch 页的 list 参数才播得了，列表里直接跳过免得点进去报错
+        if (id.startsWith("RD")) return;
+        JSONObject lmd = null;
+        JSONObject md = lv.optJSONObject("metadata");
+        if (md != null) lmd = md.optJSONObject("lockupMetadataViewModel");
+        String title = "";
+        if (lmd != null) {
+            JSONObject t = lmd.optJSONObject("title");
+            if (t != null) title = t.optString("content", "");
+        }
+        YtItem it = new YtItem();
+        it.id = id;
+        it.title = title.isEmpty() ? id : title;
+        it.thumb = lockupThumb(lv);
+        String rows = lockupMeta(lmd);
+        String dur = lockupBadge(lv);
+        if (ct.contains("PLAYLIST") || id.startsWith("PL") || id.startsWith("UU")
+                || id.startsWith("OLAK5uy_")) {
+            it.type = YtItem.PLAYLIST;
+            it.sub = rows.isEmpty() ? "播放列表" : ("播放列表 · " + rows);
+        } else if (ct.contains("CHANNEL") || id.startsWith("UC")) {
+            it.type = YtItem.CHANNEL;
+            it.sub = rows;
+        } else {
+            it.type = YtItem.VIDEO;
+            it.dur = dur;
+            it.sub = rows;
+        }
+        items.add(it);
+    }
+
+    private void addShorts(JSONObject v) {
+        if (v == null) return;
+        String id = v.optString("entityId", "");
+        JSONObject cmd = Yt.find(v, "reelWatchEndpoint");
+        if (cmd != null) {
+            String vid = cmd.optString("videoId", "");
+            if (!vid.isEmpty()) id = vid;
+        }
+        if (id.isEmpty()) return;
+        YtItem it = new YtItem();
+        it.type = YtItem.VIDEO;
+        it.id = id;
+        it.title = "";
+        JSONObject om = v.optJSONObject("overlayMetadata");
+        if (om != null) {
+            JSONObject pt = om.optJSONObject("primaryText");
+            if (pt != null) it.title = pt.optString("content", "");
+        }
+        if (it.title.isEmpty()) it.title = "Shorts";
+        it.sub = "Shorts";
+        it.thumb = pick(v.optJSONObject("thumbnail"));
+        items.add(it);
+    }
+
+    private static String lockupThumb(JSONObject lv) {
+        JSONObject ci = lv.optJSONObject("contentImage");
+        if (ci == null) return "";
+        JSONObject tv = ci.optJSONObject("thumbnailViewModel");
+        if (tv == null) return "";
+        JSONObject img = tv.optJSONObject("image");
+        if (img == null) return "";
+        JSONArray arr = img.optJSONArray("sources");
+        if (arr == null) return "";
+        String best = "";
+        int bestW = -1;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            int w = o.optInt("width", 0);
+            String u = o.optString("url", "");
+            if (!u.isEmpty() && w >= bestW) {
+                bestW = w;
+                best = u;
+            }
+        }
+        return best.startsWith("//") ? "https:" + best : best;
+    }
+
+    private static String lockupMeta(JSONObject lmd) {
+        if (lmd == null) return "";
+        JSONObject m = lmd.optJSONObject("metadata");
+        if (m == null) return "";
+        JSONObject cm = m.optJSONObject("contentMetadataViewModel");
+        if (cm == null) return "";
+        JSONArray rows = cm.optJSONArray("metadataRows");
+        if (rows == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.optJSONObject(i);
+            if (row == null) continue;
+            JSONArray parts = row.optJSONArray("metadataParts");
+            if (parts == null) continue;
+            for (int j = 0; j < parts.length(); j++) {
+                JSONObject part = parts.optJSONObject(j);
+                if (part == null) continue;
+                JSONObject tx = part.optJSONObject("text");
+                String v = tx == null ? "" : tx.optString("content", "");
+                if (v.isEmpty()) continue;
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(v);
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 缩略图角标里的时长（"4:37"），只认时间格式，忽略 LIVE 之类。 */
+    private static String lockupBadge(JSONObject lv) {
+        JSONObject ci = lv.optJSONObject("contentImage");
+        if (ci == null) return "";
+        JSONObject tv = ci.optJSONObject("thumbnailViewModel");
+        if (tv == null) return "";
+        JSONArray arr = tv.optJSONArray("overlays");
+        if (arr == null) return "";
+        for (int i = 0; i < arr.length(); i++) {
+            String t = findBadgeText(arr.opt(i));
+            if (t != null && t.matches("\\d+:\\d\\d(:\\d\\d)?")) return t;
+        }
+        return "";
+    }
+
+    private static String findBadgeText(Object node) {
+        if (node == null) return null;
+        if (node instanceof JSONArray) {
+            JSONArray a = (JSONArray) node;
+            for (int i = 0; i < a.length(); i++) {
+                String t = findBadgeText(a.opt(i));
+                if (t != null) return t;
+            }
+            return null;
+        }
+        if (!(node instanceof JSONObject)) return null;
+        JSONObject o = (JSONObject) node;
+        if (o.has("thumbnailBadgeViewModel")) {
+            JSONObject b = o.optJSONObject("thumbnailBadgeViewModel");
+            String t = b == null ? "" : b.optString("text", "");
+            if (!t.isEmpty()) return t;
+        }
+        java.util.Iterator<String> it = o.keys();
+        while (it.hasNext()) {
+            Object v = o.opt(it.next());
+            if (v instanceof JSONObject || v instanceof JSONArray) {
+                String t = findBadgeText(v);
+                if (t != null) return t;
+            }
+        }
+        return null;
     }
 
     private void addVideo(JSONObject v) {
@@ -207,8 +394,16 @@ final class YtFeed {
             items.add(it);
             return;
         }
-        // 新版网页/移动：commentViewModel → commentEntityPayload
-        JSONObject payload = Yt.find(t, "commentEntityPayload");
+        // 新版网页/移动：commentThreadRenderer 只给 key，正文在 frameworkUpdates 的实体表里
+        String key = "";
+        JSONObject vm = t.optJSONObject("commentViewModel");
+        JSONObject inner = vm == null ? null : vm.optJSONObject("commentViewModel");
+        if (inner != null) {
+            key = inner.optString("commentKey", "");
+            if (key.isEmpty()) key = inner.optString("key", "");
+        }
+        JSONObject payload = key.isEmpty() ? null : cPay.get(key);
+        if (payload == null) payload = Yt.find(t, "commentEntityPayload");
         if (payload != null) {
             JSONObject prop = payload.optJSONObject("properties");
             if (prop != null) {
@@ -220,7 +415,11 @@ final class YtFeed {
                 it.sub = Yt.txt(prop, "publishedTime");
             }
             JSONObject author = payload.optJSONObject("author");
-            if (author != null) it.thumb = author.optString("avatarThumbnailUrl", "");
+            if (author != null) {
+                String dn = author.optString("displayName", "");
+                if (!dn.isEmpty()) it.author = dn;
+                it.thumb = author.optString("avatarThumbnailUrl", "");
+            }
             JSONObject tb = payload.optJSONObject("toolbar");
             if (tb != null) {
                 it.likes = num(Yt.txt(tb, "likeCountNotliked"));

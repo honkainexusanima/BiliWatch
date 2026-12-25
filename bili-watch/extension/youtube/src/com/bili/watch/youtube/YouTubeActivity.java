@@ -63,6 +63,10 @@ public class YouTubeActivity extends Activity {
     private Yt yt;
 
     private int kind = K_HOME;
+    /** 首页对新访客只给一句「搜索视频开启之旅」，空的时候自动退成搜索，续页也要走 search。 */
+    private boolean homeAlt;
+    static final String HOME_Q = "音乐";
+    static final String TREND_Q = "热门";
     private String arg = "";
     private String cont;
     private boolean loading;
@@ -308,6 +312,7 @@ public class YouTubeActivity extends Activity {
             list.addView(note("正在加载…", YtTheme.SUB));
         }
         final String useCont = append ? cont : null;
+        if (!append) homeAlt = false;
         io.execute(() -> {
             YtFeed f = null;
             String err = null;
@@ -315,10 +320,13 @@ public class YouTubeActivity extends Activity {
                 JSONObject resp = null;
                 switch (kind) {
                     case K_HOME:
-                        resp = yt.browse("FEwhat_to_watch", null, useCont);
+                        resp = homeAlt
+                                ? yt.search(HOME_Q, useCont)
+                                : yt.browse("FEwhat_to_watch", null, useCont);
                         break;
                     case K_TREND:
-                        resp = yt.browse("FEtrending", null, useCont);
+                        // 2026 年 YouTube 已下线「热门」页（FEtrending 直接 400），改用搜索兜住
+                        resp = yt.search(TREND_Q, useCont);
                         break;
                     case K_SUBS:
                         resp = yt.browse("FEsubscriptions", null, useCont);
@@ -339,7 +347,7 @@ public class YouTubeActivity extends Activity {
                         resp = yt.browse("FEplaylists", null, useCont);
                         break;
                     case K_CHANNEL:
-                        resp = yt.browse(arg, null, useCont);
+                        resp = yt.browseChannel(arg, useCont);
                         break;
                     case K_PLAYLIST:
                         resp = yt.browse("VL" + arg, null, useCont);
@@ -351,10 +359,13 @@ public class YouTubeActivity extends Activity {
                         resp = yt.browse("FEwhat_to_watch", null, useCont);
                 }
                 f = YtFeed.of(resp);
-                // 热门页 2025 年被 YouTube 下线，空的时候退到「探索」
-                if (kind == K_TREND && f.items.isEmpty() && useCont == null) {
-                    YtFeed alt = YtFeed.of(yt.browse("FEexplore", null, null));
-                    if (!alt.items.isEmpty()) f = alt;
+                // 首页空（新访客/无历史）→ 退成一组搜索，至少能看能点
+                if (kind == K_HOME && f.items.isEmpty() && useCont == null) {
+                    YtFeed alt = YtFeed.of(yt.search(HOME_Q, null));
+                    if (!alt.items.isEmpty()) {
+                        f = alt;
+                        homeAlt = true;
+                    }
                 }
             } catch (Throwable t) {
                 err = t.getMessage() == null ? "网络异常" : t.getMessage();
@@ -368,7 +379,11 @@ public class YouTubeActivity extends Activity {
                 if (e != null || feed == null) {
                     if (!append) {
                         list.removeAllViews();
-                        list.addView(errorRow("加载失败：" + e, () -> load(false)));
+                        boolean loginHint = needsLogin(kind) && e != null
+                                && (e.contains("401") || e.contains("403"));
+                        list.addView(errorRow(loginHint
+                                ? "这一栏要登录：菜单 → 账号与 Cookie，粘贴浏览器 Cookie 后再试"
+                                : "加载失败：" + e, () -> load(false)));
                     } else {
                         toast(e);
                     }

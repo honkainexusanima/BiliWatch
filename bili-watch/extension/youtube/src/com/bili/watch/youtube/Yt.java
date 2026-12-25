@@ -30,7 +30,7 @@ import java.util.zip.GZIPInputStream;
 final class Yt {
     static final String BASE = "https://www.youtube.com";
     static final String KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
-    static final String WEB_CV = "2.20240715.00.00";
+    static final String WEB_CV = "2.20261222.00.00";
 
     static final class Cli {
         final String name, version, ua;
@@ -47,18 +47,21 @@ final class Yt {
     static final Cli WEB = new Cli("WEB", WEB_CV,
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
                     + "Chrome/126.0.0.0 Safari/537.36", 1);
-    static final Cli MWEB = new Cli("MWEB", "2.20240715.01.00",
+    static final Cli MWEB = new Cli("MWEB", "2.20261222.01.00",
             "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) "
                     + "Chrome/126.0.0.0 Mobile Safari/537.36", 2);
-    static final Cli ANDROID = new Cli("ANDROID", "19.09.37",
-            "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip", 3);
-    static final Cli IOS = new Cli("IOS", "19.09.3",
-            "com.google.ios.youtube/19.09.3 (iPhone16,2; U; CPU iOS 17_5_1 like Mac OS X;)", 5);
+    static final Cli ANDROID = new Cli("ANDROID", "20.10.38",
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip", 3);
+    static final Cli IOS = new Cli("IOS", "20.10.4",
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)", 5);
+    /** VR 客户端：老机器上最稳的一条，常年不需要 PO Token。 */
+    static final Cli VR = new Cli("ANDROID_VR", "1.60.19",
+            "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12; en_US; Quest 3; gzip)", 28);
     static final Cli TV = new Cli("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0",
             "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version", 85);
 
     /** 播放线路顺序：手表优先吃直链，先移动端再网页端。 */
-    static final Cli[] LINES = {ANDROID, IOS, TV, WEB, MWEB};
+    static final Cli[] LINES = {ANDROID, VR, IOS, WEB, MWEB};
 
     static final class Stream {
         String url;
@@ -261,6 +264,12 @@ final class Yt {
                 client.put("androidSdkVersion", 30);
                 client.put("osName", "Android");
                 client.put("osVersion", "11");
+            } else if ("ANDROID_VR".equals(c.name)) {
+                client.put("androidSdkVersion", 32);
+                client.put("osName", "Android");
+                client.put("osVersion", "12");
+                client.put("deviceMake", "Oculus");
+                client.put("deviceModel", "Quest 3");
             } else if ("IOS".equals(c.name)) {
                 client.put("deviceModel", "iPhone16,2");
                 client.put("osName", "iOS");
@@ -293,6 +302,9 @@ final class Yt {
             c.setRequestProperty("Referer", BASE + "/");
             String ck = cookieHeader();
             if (ck != null) c.setRequestProperty("Cookie", ck);
+            if (visitor != null && !visitor.isEmpty()) {
+                c.setRequestProperty("X-Goog-Visitor-Id", visitor);
+            }
             if (auth) {
                 String a = authHeader();
                 if (a != null) {
@@ -358,6 +370,13 @@ final class Yt {
         } catch (JSONException ignored) {
         }
         return exec("browse", body, WEB, true);
+    }
+
+    /** 频道视频标签的 params（网页里视频 tab 的固定值）。 */
+    static final String CH_VIDEOS = "EgZ2aWRlb3PyBgQKAjoA";
+
+    JSONObject browseChannel(String channelId, String cont) throws IOException {
+        return browse(channelId, CH_VIDEOS, cont);
     }
 
     JSONObject search(String q, String cont) throws IOException {
@@ -528,6 +547,16 @@ final class Yt {
         JSONObject sd = j.optJSONObject("streamingData");
         if (sd == null) return;
         if (sd.optBoolean("isLive", false) || sd.has("hlsManifestUrl")) p.live = true;
+        // 直播只给 HLS 清单，系统播放器原生支持
+        String hls = sd.optString("hlsManifestUrl", "");
+        if (!hls.isEmpty()) {
+            Stream s = new Stream();
+            s.url = hls;
+            s.label = "直播 HLS";
+            s.mime = "application/x-mpegURL";
+            s.itag = 0;
+            p.streams.add(s);
+        }
         addFormats(sd.optJSONArray("formats"), p, false);
         addFormats(sd.optJSONArray("adaptiveFormats"), p, true);
     }
