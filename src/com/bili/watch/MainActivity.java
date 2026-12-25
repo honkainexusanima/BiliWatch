@@ -33,6 +33,8 @@ public class MainActivity extends Activity {
     private LinearLayout list;
     private ScrollView scroll;
     private TextView pullHint;
+    private LinearLayout playBar;
+    private TextView playBarTv;
     private int index = 0;
     private int freshIdx = 1;
 
@@ -95,6 +97,33 @@ public class MainActivity extends Activity {
         View sep = new View(this);
         sep.setBackgroundColor(0x22FFFFFF);
         page.addView(sep, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 1)));
+
+        // 播放器在后台“消失”时的救生索：声音还在就一定有这条，点一下回到播放器
+        playBar = Ui.row(this);
+        playBar.setGravity(Gravity.CENTER_VERTICAL);
+        playBar.setBackground(Ui.glass(this, 10));
+        playBar.setPadding(Ui.dp(this, 7), Ui.dp(this, 3), Ui.dp(this, 4), Ui.dp(this, 3));
+        playBarTv = Ui.bold(this, "", 8.5f, Ui.TEXT);
+        playBarTv.setSingleLine(true);
+        playBarTv.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+        playBarTv.setMarqueeRepeatLimit(-1);
+        playBarTv.setSelected(true);
+        playBar.addView(playBarTv, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        TextView stopBtn = Ui.iconText(this, "close", "", 11f, Ui.SUB);
+        stopBtn.setPadding(Ui.dp(this, 6), 0, Ui.dp(this, 3), 0);
+        stopBtn.setOnClickListener(v -> {
+            PlayerActivity.hardStop();
+            playBar.setVisibility(View.GONE);
+        });
+        playBar.addView(stopBtn, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+        playBar.setVisibility(View.GONE);
+        playBar.setOnClickListener(v -> {
+            if (!PlayerActivity.bringBack(this)) {
+                playBar.setVisibility(View.GONE);
+                Ui.toast(this, "播放器已经关了");
+            }
+        });
+        page.addView(playBar, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 26)));
 
         pullHint = Ui.text(this, "下拉刷新", 8, Ui.SUB);
         pullHint.setGravity(Gravity.CENTER);
@@ -657,6 +686,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        refreshPlayBar();
         if (Ui.scaleDirty(this)) {
             recreate();
             return;
@@ -664,6 +694,19 @@ public class MainActivity extends Activity {
         if (index == 3) {
             user = null;
             showTab(3);
+        }
+    }
+
+    /** 有声音还在放就显示「正在播放」条：点回播放器，右侧叉号彻底停掉。 */
+    private void refreshPlayBar() {
+        if (playBar == null) return;
+        if (PlayerActivity.liveOn()) {
+            String t = PlayerActivity.liveName();
+            playBarTv.setText((PlayerActivity.nowBehind() ? "后台播放 · " : "正在播放 · ")
+                    + (t == null || t.isEmpty() ? "BiliWatch" : t));
+            playBar.setVisibility(View.VISIBLE);
+        } else {
+            playBar.setVisibility(View.GONE);
         }
     }
 

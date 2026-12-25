@@ -154,9 +154,14 @@ public class RadioActivity extends Activity {
         list.removeAllViews();
         if (data.isEmpty()) {
             empty.setVisibility(View.VISIBLE);
-            if (!MediaData.loaded()) empty.setText("正在联网获取电台表…");
-            else if (!query.isEmpty()) empty.setText("没找到匹配的电台\n换个关键词试试");
-            else empty.setText("这个分区暂时没有电台");
+            if (!query.isEmpty()) {
+                empty.setText("没找到匹配的电台\n换个关键词试试");
+            } else if (!MediaData.loaded()) {
+                empty.setText(MediaData.warming() ? "正在联网获取电台表…" : "电台表还没下好");
+                addReload();
+            } else {
+                empty.setText("这个分区暂时没有电台");
+            }
             return;
         }
         empty.setVisibility(View.GONE);
@@ -176,6 +181,23 @@ public class RadioActivity extends Activity {
             lp.topMargin = Ui.dp(this, 4);
             list.addView(more, lp);
         }
+    }
+
+    /** 空列表底下挂一个「重新获取」，网络恢复后不用退出重进。 */
+    private void addReload() {
+        TextView b = Ui.button(this, "重新获取电台表");
+        b.setOnClickListener(v -> {
+            Ui.toast(this, "正在重新获取…");
+            new Thread(() -> {
+                final boolean ok = MediaData.refresh(getApplicationContext());
+                Ui.ui(() -> {
+                    if (isFinishing()) return;
+                    render();
+                    Ui.toast(RadioActivity.this, ok ? "已更新电台表" : "获取失败，检查网络后再试");
+                });
+            }, "bw-radio-reload").start();
+        });
+        list.addView(b, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 26)));
     }
 
     private LinearLayout.LayoutParams rowLp(int i) {
@@ -244,7 +266,7 @@ public class RadioActivity extends Activity {
     static String referer(String url) {
         if (url == null) return null;
         if (url.contains("qingting")) return "https://m.qingting.fm/";
-        if (url.contains("qtfm")) return "https://www.qtfm.cn/";
+        if (url.contains("qtfm")) return "https://m.qtfm.cn/";
         if (url.contains("radio.cn")) return "https://www.radio.cn/";
         return null;
     }

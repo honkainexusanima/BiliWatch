@@ -145,10 +145,30 @@ public class TvActivity extends Activity {
         count.setText(data.size() + " 个频道");
         list.removeAllViews();
         if (data.isEmpty()) {
-            TextView empty = Ui.text(this, "没有可播的频道", 9f, Ui.SUB);
+            TextView empty = Ui.text(this, MediaData.loaded()
+                    ? "没有可播的频道"
+                    : (MediaData.warming() ? "正在联网获取频道表…" : "频道表还没下好"), 9f, Ui.SUB);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, Ui.dp(this, 16), 0, 0);
             list.addView(empty);
+            if (!MediaData.loaded()) {
+                TextView b = Ui.button(this, "重新获取频道表");
+                b.setOnClickListener(v -> {
+                    Ui.toast(this, "正在重新获取…");
+                    new Thread(() -> {
+                        final boolean ok = MediaData.refresh(getApplicationContext());
+                        Ui.ui(() -> {
+                            if (isFinishing()) return;
+                            render();
+                            Ui.toast(TvActivity.this, ok ? "已更新频道表" : "获取失败，检查网络后再试");
+                        });
+                    }, "bw-tv-reload").start();
+                });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 26));
+                lp.topMargin = Ui.dp(this, 4);
+                list.addView(b, lp);
+            }
             return;
         }
         int n = Math.min(shown, data.size());

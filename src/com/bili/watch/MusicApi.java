@@ -428,6 +428,165 @@ public final class MusicApi {
         return out;
     }
 
+    /* ---------------- 歌单 / 专辑（网易云，免登录可用） ---------------- */
+
+    /** 歌单或专辑卡片。 */
+    public static final class Collection {
+        public String id = "";
+        public String name = "";
+        public String cover = "";
+        public String creator = "";
+        public String desc = "";
+        public int count;
+        public int kind;      // 0 歌单，1 专辑
+        public boolean album() {
+            return kind == 1;
+        }
+    }
+
+    /** 搜歌单：cloudsearch type=1000。 */
+    public static List<Collection> searchPlaylists(String q) throws IOException {
+        return searchCollections(q, 1000, 0);
+    }
+
+    /** 搜专辑：cloudsearch type=10。 */
+    public static List<Collection> searchAlbums(String q) throws IOException {
+        return searchCollections(q, 10, 1);
+    }
+
+    private static List<Collection> searchCollections(String q, int type, int kind)
+            throws IOException {
+        String u = "https://music.163.com/api/cloudsearch/pc?s=" + Net.enc(q)
+                + "&type=" + type + "&limit=20&offset=0";
+        JSONObject r = Net.get(u, h("https://music.163.com/"));
+        JSONObject result = r.optJSONObject("result");
+        JSONArray arr = result == null ? null
+                : (kind == 1 ? result.optJSONArray("albums") : result.optJSONArray("playlists"));
+        List<Collection> out = new ArrayList<>();
+        for (int i = 0; arr != null && i < arr.length() && out.size() < 20; i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            Collection c = new Collection();
+            c.kind = kind;
+            c.id = String.valueOf(o.optLong("id", 0));
+            c.name = o.optString("name", "");
+            c.cover = o.optString(kind == 1 ? "picUrl" : "coverImgUrl", "");
+            if (kind == 1) {
+                c.count = o.optInt("size", 0);
+                JSONObject ar = o.optJSONObject("artist");
+                c.creator = ar == null ? "" : ar.optString("name", "");
+            } else {
+                c.count = o.optInt("trackCount", 0);
+                JSONObject cr = o.optJSONObject("creator");
+                c.creator = cr == null ? "" : cr.optString("nickname", "");
+            }
+            if (!c.name.isEmpty() && !"0".equals(c.id)) out.add(c);
+        }
+        return out;
+    }
+
+    /** 歌单里的歌（取前 100 首）。detail 只带一部分曲目，剩下的按 trackIds 补齐。 */
+    public static List<Song> playlistTracks(String id) throws IOException {
+        JSONObject r = Net.get("https://music.163.com/api/playlist/detail?id=" + Net.enc(id)
+                + "&n=200&s=0", h("https://music.163.com/"));
+        JSONObject res = r.optJSONObject("result");
+        if (res == null) res = r.optJSONObject("playlist");
+        if (res == null) return new ArrayList<>();
+        List<Song> out = parseTracks(res.optJSONArray("tracks"), 100);
+        JSONArray ids = res.optJSONArray("trackIds");
+        if (ids != null && ids.length() > out.size()) {
+            java.util.Set<String> have = new java.util.HashSet<>();
+            for (Song s : out) have.add(s.id);
+            StringBuilder q = new StringBuilder();
+            int want = 0;
+            for (int i = 0; i < ids.length() && out.size() + want < 100; i++) {
+                JSONObject o = ids.optJSONObject(i);
+                String sid = o == null ? "" : String.valueOf(o.optLong("id", 0));
+                if (sid.isEmpty() || "0".equals(sid) || have.contains(sid)) continue;
+                if (q.length() > 0) q.append(',');
+                q.append(sid);
+                want++;
+            }
+            if (q.length() > 0) {
+                try {
+                    JSONObject d = Net.get("https://music.163.com/api/song/detail?ids=%5B" + q + "%5D",
+                            h("https://music.163.com/"));
+                    out.addAll(parseTracks(d.optJSONArray("songs"), 100 - out.size()));
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        return out;
+    }
+
+    /** 专辑里的歌：老的 /api/album/ 现在要手机验证（code -462），改走 /api/v1/album/。 */
+    public static List<Song> albumTracks(String id) throws IOException {
+        List<Song> out = new ArrayList<>();
+        try {
+            JSONObject r = loose("https://music.163.com/api/v1/album/" + Net.enc(id),
+                    h("https://music.163.com/"));
+            out = parseTracks(r.optJSONArray("songs"), 100);
+        } catch (Throwable ignored) {
+        }
+        if (!out.isEmpty()) return out;
+        JSONObject r = loose("https://music.163.com/api/album/" + Net.enc(id),
+                h("https://music.163.com/"));
+        return parseTracks(r.optJSONArray("songs"), 100);
+    }
+
+    /** 歌单详情里的作者/简介，列表头用。 */
+    public static String playlistDesc(String id) {
+        try {
+            JSONObject r = Net.get("https://music.163.com/api/playlist/detail?id=" + Net.enc(id)
+                    + "&n=0&s=0", h("https://music.163.com/"));
+            JSONObject res = r.optJSONObject("result");
+            if (res == null) return "";
+            String d = res.optString("description", "").trim();
+            if (d.isEmpty()) return "";
+            return d.length() > 300 ? d.substring(0, 300) + "…" : d;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** 网易两套字段（artists/ar、album/al、duration/dt）统一解析。 */
+    private static List<Song> parseTracks(JSONArray arr, int max) {
+        List<Song> out = new ArrayList<>();
+        for (int i = 0; arr != null && i < arr.length() && out.size() < max; i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            Song s = new Song();
+            s.source = NETEASE;
+            s.title = o.optString("name", "");
+            s.id = String.valueOf(o.optLong("id", 0));
+            JSONArray as = o.optJSONArray("ar");
+            if (as == null) as = o.optJSONArray("artists");
+            StringBuilder sb = new StringBuilder();
+            for (int k = 0; as != null && k < as.length(); k++) {
+                JSONObject a = as.optJSONObject(k);
+                if (a == null) continue;
+                if (sb.length() > 0) sb.append('/');
+                sb.append(a.optString("name", ""));
+            }
+            s.artist = sb.toString();
+            if (as != null && as.length() > 0) {
+                JSONObject a0 = as.optJSONObject(0);
+                if (a0 != null) s.artistId = String.valueOf(a0.optLong("id", 0));
+            }
+            int dt = o.optInt("dt", 0);
+            if (dt == 0) dt = o.optInt("duration", 0);
+            s.dur = dt / 1000;
+            JSONObject al = o.optJSONObject("al");
+            if (al == null) al = o.optJSONObject("album");
+            if (al != null) {
+                s.album = al.optString("name", "");
+                s.cover = al.optString("picUrl", "");
+            }
+            if (!s.title.isEmpty() && !"0".equals(s.id)) out.add(s);
+        }
+        return out;
+    }
+
     /** 播放时该带哪个 Referer，防各站防盗链。 */
     public static String refererOf(String url) {
         if (url == null) return null;

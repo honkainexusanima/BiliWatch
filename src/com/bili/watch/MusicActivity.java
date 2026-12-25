@@ -8,6 +8,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
@@ -43,6 +44,10 @@ public class MusicActivity extends Activity {
     private String playing = "";
     private int playingIdx = -1;
     private boolean loading;
+    /** 搜索类型：0 单曲，1 歌单，2 专辑。 */
+    private int findKind = 0;
+    private final List<MusicApi.Collection> cols = new ArrayList<>();
+    private final List<TextView> kindPills = new ArrayList<>();
 
     public static Intent intent(Context c) {
         return new Intent(c, MusicActivity.class);
@@ -173,6 +178,25 @@ public class MusicActivity extends Activity {
             }
             toolbar.addView(src, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 24)));
 
+            // 找什么：单曲 / 歌单 / 专辑（歌单专辑走网易云公开接口）
+            LinearLayout kinds = Ui.row(this);
+            String[] kname = {"单曲", "歌单", "专辑"};
+            for (int i = 0; i < kname.length; i++) {
+                final int idx2 = i;
+                TextView p = Ui.pill(this, kname[i], i == findKind);
+                p.setOnClickListener(v -> {
+                    if (findKind == idx2) return;
+                    findKind = idx2;
+                    rebuildToolbar();
+                    if (!cols.isEmpty() || !items.isEmpty()) search();
+                });
+                kindPills.add(p);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 22), 1f);
+                if (i > 0) lp.leftMargin = Ui.dp(this, 4);
+                kinds.addView(p, lp);
+            }
+            toolbar.addView(kinds, Ui.lp(LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 24)));
+
             List<String> hist = MusicStore.history();
             if (!hist.isEmpty()) {
                 HorizontalScrollView hs = new HorizontalScrollView(this);
@@ -242,6 +266,10 @@ public class MusicActivity extends Activity {
     /* ---------------- 搜索 ---------------- */
 
     private void search() {
+        if (findKind != 0) {
+            searchCollections();
+            return;
+        }
         String q = input == null || input.getText() == null ? "" : input.getText().toString().trim();
         if (q.isEmpty()) {
             status.setText("先输歌名或歌手");
@@ -274,6 +302,79 @@ public class MusicActivity extends Activity {
                 renderList();
             });
         });
+    }
+
+    /** 搜歌单 / 专辑，点进去看整张列表。 */
+    private void searchCollections() {
+        String q = input == null || input.getText() == null ? "" : input.getText().toString().trim();
+        if (q.isEmpty()) {
+            status.setText(findKind == 1 ? "先输歌单关键词" : "先输专辑名");
+            return;
+        }
+        if (loading) return;
+        loading = true;
+        status.setText("正在找" + (findKind == 1 ? "歌单" : "专辑") + "「" + Ui.ellipsis(q, 10) + "」…");
+        MusicStore.pushHistory(q);
+        Ui.bg(() -> {
+            List<MusicApi.Collection> got = null;
+            String err = null;
+            try {
+                got = findKind == 1 ? MusicApi.searchPlaylists(q) : MusicApi.searchAlbums(q);
+            } catch (Throwable t) {
+                err = Ui.msg(t, "搜索失败");
+            }
+            final List<MusicApi.Collection> g = got;
+            final String e = err;
+            Ui.ui(() -> {
+                loading = false;
+                cols.clear();
+                if (g != null) cols.addAll(g);
+                if (e != null) status.setText("搜索失败：" + e);
+                else if (cols.isEmpty()) status.setText("没找到，换个关键词");
+                else status.setText("找到 " + cols.size() + " 个"
+                        + (findKind == 1 ? "歌单" : "专辑") + " · 点进去听整张");
+                renderCollections();
+            });
+        });
+    }
+
+    private void renderCollections() {
+        list.removeAllViews();
+        headBar.removeAllViews();
+        items.clear();
+        if (cols.isEmpty()) {
+            list.addView(hint(findKind == 1 ? "搜歌单：试试「周杰伦」「粤语」「睡前」" : "搜专辑：试试专辑名"));
+            return;
+        }
+        for (int i = 0; i < cols.size(); i++) {
+            final MusicApi.Collection c = cols.get(i);
+            LinearLayout r = Ui.row(this);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setBackground(Ui.glass(this, 10));
+            r.setPadding(Ui.dp(this, 6), Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 4));
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setBackgroundColor(Ui.CARD);
+            r.addView(iv, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+            if (!c.cover.isEmpty()) ImageLoader.load(c.cover, iv, 100);
+
+            LinearLayout col = Ui.col(this);
+            col.setPadding(Ui.dp(this, 6), 0, 0, 0);
+            TextView name = Ui.bold(this, Ui.ellipsis(c.name, 18), 9.5f, Ui.TEXT);
+            name.setSingleLine(true);
+            col.addView(name);
+            String sub = (c.creator.isEmpty() ? "" : c.creator)
+                    + (c.count > 0 ? (c.creator.isEmpty() ? "" : " · ") + c.count + " 首" : "");
+            TextView subTv = Ui.text(this, sub.isEmpty() ? "点开看列表" : sub, 8f, Ui.SUB);
+            subTv.setSingleLine(true);
+            col.addView(subTv);
+            r.addView(col, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            r.setOnClickListener(v -> startActivity(MusicCollectionActivity.intent(this, c)));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            if (i > 0) lp.topMargin = Ui.dp(this, 3);
+            list.addView(r, lp);
+        }
     }
 
     /* ---------------- 榜单 ---------------- */
@@ -379,6 +480,7 @@ public class MusicActivity extends Activity {
 
     private void renderList() {
         list.removeAllViews();
+        if (findKind != 0) return;
         buildHead(currentLabel());
         addRows(items, currentLabel());
     }

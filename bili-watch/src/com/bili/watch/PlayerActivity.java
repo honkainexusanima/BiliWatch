@@ -220,9 +220,90 @@ public class PlayerActivity extends Activity {
                 }
             } catch (Throwable ignored) {
             }
+            if (tickCount % 2 == 0) syncNow();
             handler.postDelayed(this, 500);
         }
     };
+
+    /* ---------------- 播放器在后台“人间蒸发”的兜底 ----------------
+     * 手表上内存一紧，播放器 Activity 可能被系统回收；它一被回收音频其实也该停，
+     * 但前台服务、通知、锁屏会话有可能残留，用户就看到“声音还在、界面没了”。
+     * 这里登记当前存活的播放器实例与播放状态，主界面据此显示「正在播放」条，
+     * 通知栏的「关闭」也能直接把它彻底停掉，而不是只发一个暂停指令。
+     */
+    private static volatile java.lang.ref.WeakReference<PlayerActivity> NOW_REF =
+            new java.lang.ref.WeakReference<>(null);
+    private static volatile String nowTitle = "";
+    private static volatile boolean nowPlaying;
+    private static volatile boolean nowBehind;
+
+    /** 是否还有声音在放（主界面用来显示“正在播放”条）。 */
+    public static boolean liveOn() {
+        return nowPlaying && NOW_REF.get() != null;
+    }
+
+    public static String liveName() {
+        return nowTitle;
+    }
+
+    /** 播放器是否在后台（界面不可见但仍在放）。 */
+    public static boolean nowBehind() {
+        return nowBehind;
+    }
+
+    /** 把还活着的播放器拉回前台；已经不在了就返回 false。 */
+    public static boolean bringBack(android.content.Context c) {
+        PlayerActivity a = NOW_REF.get();
+        if (a == null) return false;
+        try {
+            Intent i = new Intent(c, PlayerActivity.class);
+            i.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    | Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** 彻底停掉（暂停 + 释放 + 关通知 + 关服务）。通知栏“关闭”、主界面“停止”都走这里。 */
+    public static void hardStop() {
+        PlayerActivity a = NOW_REF.get();
+        if (a != null) {
+            a.runOnUiThread(a::stopAllAndFinish);
+            return;
+        }
+        nowPlaying = false;
+        nowBehind = false;
+    }
+
+    private void stopAllAndFinish() {
+        try {
+            if (player != null && prepared) {
+                try {
+                    player.pause();
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        nowPlaying = false;
+        nowBehind = false;
+        cancelPlayNotif();
+        PlayService.stop(this);
+        release();
+        finish();
+    }
+
+    private void syncNow() {
+        try {
+            boolean on = player != null && prepared && player.isPlaying();
+            nowPlaying = on;
+            if (!on && NOW_REF.get() == null) nowBehind = false;
+        } catch (Throwable ignored) {
+            nowPlaying = false;
+        }
+    }
 
     private boolean gestureActive;
 
@@ -453,6 +534,8 @@ public class PlayerActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        nowBehind = false;
+        NOW_REF = new java.lang.ref.WeakReference<>(this);
         if (ytMode) return;
         cancelPlayNotif();
         if (surfaceDetached) {
@@ -512,6 +595,20 @@ public class PlayerActivity extends Activity {
         }
         skipStart = Prefs.getInt("skip_start", 0);
         skipEnd = Prefs.getInt("skip_end", 0);
+        boolean nothing = liveUrl == null && !fromLocal && aid == 0 && bvid.isEmpty()
+                && !musicMode;
+        if (nothing) {
+            // 从通知/最近任务点进来但已经没有播放内容：别给一张不能操作的空白播放器
+            PlayService.stop(this);
+            nowPlaying = false;
+            nowBehind = false;
+            Ui.toast(this, "没有正在播放的内容");
+            finish();
+            return;
+        }
+        NOW_REF = new java.lang.ref.WeakReference<>(this);
+        nowTitle = title == null ? "" : title;
+        if (musicMode && musicTitle != null) nowTitle = musicTitle;
         setContentView(build());
         applyOrient();
         loadParts();
@@ -3439,6 +3536,8 @@ public class PlayerActivity extends Activity {
         });
     }
 
+    private int liveRetry;   // 电台源偶发 503，同一条源重试几次再判定坏掉
+
     private void startLive(final String url, final String ref, final String[] sources, final int at) {
         livePlaying = url;
         try {
@@ -3449,6 +3548,7 @@ public class PlayerActivity extends Activity {
             player.setOnVideoSizeChangedListener((mp, w, h) -> onVideoSize(w, h));
             player.setOnPreparedListener(mp -> {
                 prepared = true;
+                liveRetry = 0;
                 if (coverView != null) coverView.setVisibility(View.GONE);
                 mp.start();
                 if (playTv != null) setPlayGlyph(true);
@@ -3463,6 +3563,16 @@ public class PlayerActivity extends Activity {
                     attachLive(sources, at + 1);
                     return true;
                 }
+                // 单源（电台 mp3）常见的是服务器瞬断，同一条源隔 2 秒重试两次再放弃
+                if ((sources == null || sources.length == 1) && liveRetry < 2
+                        && !url.contains(".m3u8")) {
+                    liveRetry++;
+                    Ui.toast(PlayerActivity.this, liveRetry == 1 ? "源没响应，重试一次" : "再试一次");
+                    handler.postDelayed(() -> attachLive(sources == null
+                            ? new String[]{url} : sources, at), 2000);
+                    return true;
+                }
+                liveRetry = 0;
                 if (titleTv != null) titleTv.setText("直播源不可用");
                 Ui.toast(PlayerActivity.this, sources != null && sources.length > 1
                         ? "这个频道的源都播不了，换一个台试试"
@@ -4511,7 +4621,8 @@ public class PlayerActivity extends Activity {
 
     /** 定时关闭：到点自动暂停；也可选「播完本集后暂停」。 */
     private void pickSleep() {
-        String[] names = {"关闭定时", "15 分钟后暂停", "30 分钟后暂停", "60 分钟后暂停", "播完本集后暂停"};
+        String[] names = {"关闭定时", "15 分钟后暂停", "30 分钟后暂停", "60 分钟后暂停",
+                "指定时刻关闭", "播完本集后暂停"};
         Sheet.list(this, "定时关闭", names, 0, which -> {
             if (sleepHandler != null) {
                 sleepHandler.removeCallbacksAndMessages(null);
@@ -4522,9 +4633,13 @@ public class PlayerActivity extends Activity {
                 Ui.toast(this, "已关闭定时");
                 return;
             }
-            if (which == 4) {
+            if (which == 5) {
                 sleepAfterEpisode = true;
                 Ui.toast(this, "本集播完后暂停");
+                return;
+            }
+            if (which == 4) {
+                pickSleepAt();
                 return;
             }
             final int mins = which == 1 ? 15 : which == 2 ? 30 : 60;
@@ -4538,6 +4653,106 @@ public class PlayerActivity extends Activity {
             }, mins * 60_000L);
             Ui.toast(this, "将在 " + mins + " 分钟后暂停");
         });
+    }
+
+    /** 指定时刻关闭：填几点几分，跨天自动算到明天。 */
+    private void pickSleepAt() {
+        LinearLayout box = Ui.col(this);
+        final java.util.Calendar cal = java.util.Calendar.getInstance();
+        final int nh = cal.get(java.util.Calendar.HOUR_OF_DAY);
+        final int nm = cal.get(java.util.Calendar.MINUTE);
+        TextView tip = Ui.text(this, "到点自动暂停；填的时刻已经过了就算明天", 8, Ui.SUB);
+        box.addView(tip);
+
+        LinearLayout timeRow = Ui.row(this);
+        timeRow.setGravity(Gravity.CENTER_VERTICAL);
+        final EditText eh = numField(String.valueOf(nh), 2);
+        final EditText em = numField(String.format(java.util.Locale.US, "%02d", nm), 2);
+        timeRow.addView(eh, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 32), 0));
+        TextView colon = Ui.bold(this, ":", 14, Ui.TEXT);
+        colon.setPadding(Ui.dp(this, 4), 0, Ui.dp(this, 4), 0);
+        timeRow.addView(colon);
+        timeRow.addView(em, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 32), 0));
+        box.addView(timeRow);
+
+        LinearLayout quick = Ui.row(this);
+        quick.setPadding(0, Ui.dp(this, 6), 0, 0);
+        for (int m : new int[]{23, 30, 45, 60, 90}) {
+            TextView b = Ui.chip(this, m < 60 ? (m + " 分钟") : (m / 60) + " 小时");
+            b.setOnClickListener(v -> {
+                java.util.Calendar c2 = java.util.Calendar.getInstance();
+                c2.add(java.util.Calendar.MINUTE, m);
+                eh.setText(String.valueOf(c2.get(java.util.Calendar.HOUR_OF_DAY)));
+                em.setText(String.format(java.util.Locale.US, "%02d", c2.get(java.util.Calendar.MINUTE)));
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, Ui.dp(this, 24));
+            lp.rightMargin = Ui.dp(this, 4);
+            quick.addView(b, lp);
+        }
+        box.addView(quick);
+
+        new AlertDialog.Builder(this)
+                .setTitle("指定时刻关闭")
+                .setView(box)
+                .setPositiveButton("开始计时", (d, w) -> {
+                    int h, m;
+                    try {
+                        h = Integer.parseInt(eh.getText().toString().trim());
+                        m = Integer.parseInt(em.getText().toString().trim());
+                    } catch (Throwable t) {
+                        Ui.toast(this, "时刻填错了");
+                        return;
+                    }
+                    if (h < 0 || h > 23 || m < 0 || m > 59) {
+                        Ui.toast(this, "时刻要在 00:00 – 23:59 之间");
+                        return;
+                    }
+                    long delay = sleepDelay(h, m);
+                    scheduleSleep(delay, String.format(java.util.Locale.US, "%02d:%02d", h, m));
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    /** 距离下一次 hh:mm 还有多少毫秒（已经过了就算明天）。 */
+    static long sleepDelay(int h, int m) {
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        java.util.Calendar t = java.util.Calendar.getInstance();
+        t.set(java.util.Calendar.HOUR_OF_DAY, h);
+        t.set(java.util.Calendar.MINUTE, m);
+        t.set(java.util.Calendar.SECOND, 0);
+        t.set(java.util.Calendar.MILLISECOND, 0);
+        long d = t.getTimeInMillis() - now.getTimeInMillis();
+        if (d <= 1000L) d += 24L * 3600_000L;
+        return d;
+    }
+
+    private void scheduleSleep(final long delay, final String label) {
+        if (sleepHandler != null) sleepHandler.removeCallbacksAndMessages(null);
+        sleepHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        sleepHandler.postDelayed(() -> {
+            try {
+                if (player != null && player.isPlaying()) player.pause();
+                setPlayGlyph(false);
+            } catch (Throwable ignored) {
+            }
+            Ui.toast(this, label + " 到，已暂停");
+        }, delay);
+        long min = Math.max(1, delay / 60000L);
+        Ui.toast(this, "将在 " + label + " 暂停（约 " + min + " 分钟）");
+    }
+
+    private EditText numField(String text, int max) {
+        EditText e = new EditText(this);
+        e.setText(text);
+        e.setTextSize(16);
+        e.setGravity(Gravity.CENTER);
+        e.setSingleLine(true);
+        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        e.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(max)});
+        e.setBackground(Ui.glass(this, 8));
+        return e;
     }
 
     private static final float[] SPEEDS = {0.01f, 0.1f, 0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f, 6f, 8f};
@@ -4969,6 +5184,8 @@ public class PlayerActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        syncNow();
+        nowBehind = nowPlaying;
         // 默认允许后台播：收音机、音乐、电视、普通视频一视同仁
         if (Prefs.getBool("bg_play", true)) {
             try {
@@ -5001,6 +5218,14 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        PlayerActivity cur = NOW_REF.get();
+        if (cur == this) {
+            NOW_REF = new java.lang.ref.WeakReference<>(null);
+            nowPlaying = false;
+            nowBehind = false;
+        }
+        // 播放器已经没了，前台服务和通知也必须一起收掉，否则会留下“声音还在、界面没了”
+        PlayService.stop(this);
         cancelPlayNotif();
         dropFocus();
         try {

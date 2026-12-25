@@ -449,6 +449,80 @@ public class MusicDetailActivity extends Activity {
         return ".mp3";
     }
 
+    /**
+     * 供「歌单/专辑 → 全部下载」复用：解析号地址后存到音乐目录，顺带把歌词写同名 .lrc。
+     * 返回保存到的文件。
+     */
+    public static java.io.File saveSong(Context c, MusicApi.Song s, String url) throws Exception {
+        MusicDetailActivity self = null;
+        String artist = s.artist == null ? "" : s.artist;
+        String name = safeNameStatic((artist.isEmpty() ? "" : artist + " - ") + s.title);
+        String ext = extOfStatic(url);
+        java.io.File dir = musicDirStatic(c);
+        if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("建目录失败");
+        java.io.File out = new java.io.File(dir, name + ext);
+        Net.download(url, out, Net.baseHeaders(refererStatic(url)));
+        try {
+            String l = MusicApi.lyric(s);
+            if (l != null && !l.trim().isEmpty()) {
+                java.io.FileOutputStream o = new java.io.FileOutputStream(
+                        new java.io.File(dir, name + ".lrc"));
+                try {
+                    o.write(l.getBytes("UTF-8"));
+                } finally {
+                    o.close();
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private static java.io.File musicDirStatic(Context c) {
+        java.io.File base = null;
+        try {
+            base = c.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC);
+        } catch (Throwable ignored) {
+        }
+        if (base == null) base = new java.io.File(c.getFilesDir(), "Music");
+        return base;
+    }
+
+    private static String safeNameStatic(String s) {
+        if (s == null) return "music";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch == '/' || ch == '\\' || ch == ':' || ch == '*' || ch == '?'
+                    || ch == '"' || ch == '<' || ch == '>' || ch == '|'
+                    || ch == '\n' || ch == '\r') ch = '_';
+            sb.append(ch);
+        }
+        String n = sb.toString().trim();
+        if (n.length() > 60) n = n.substring(0, 60);
+        return n.isEmpty() ? "music" : n;
+    }
+
+    private static String extOfStatic(String url) {
+        String u = url == null ? "" : url.toLowerCase();
+        int q = u.indexOf('?');
+        if (q > 0) u = u.substring(0, q);
+        if (u.endsWith(".m4a") || u.endsWith(".mp4")) return ".m4a";
+        if (u.endsWith(".aac")) return ".aac";
+        if (u.endsWith(".flac")) return ".flac";
+        if (u.endsWith(".ogg")) return ".ogg";
+        return ".mp3";
+    }
+
+    private static String refererStatic(String url) {
+        if (url == null) return null;
+        if (url.contains("163.com")) return "https://music.163.com/";
+        if (url.contains("qq.com")) return "https://y.qq.com/";
+        if (url.contains("kugou")) return "https://www.kugou.com/";
+        if (url.contains("vkeys")) return "https://api.vkeys.cn/";
+        return null;
+    }
+
     private java.util.Map<String, String> headersFor(String url) {
         return Net.baseHeaders(refererFor(url));
     }

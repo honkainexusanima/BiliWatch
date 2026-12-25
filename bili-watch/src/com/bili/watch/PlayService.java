@@ -78,6 +78,9 @@ public class PlayService extends Service {
                 else if ("prev".equals(cmd)) t.skipToPrevious();
                 else if ("stop".equals(cmd)) {
                     t.stop();
+                    // 只暂停会留下“声音没了但缓冲还在、界面又被回收”的僵尸状态，
+                    // 这里直接让播放器暂停并释放、关掉自己
+                    PlayerActivity.hardStop();
                     stopSelf();
                     return START_NOT_STICKY;
                 }

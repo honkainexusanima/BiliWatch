@@ -1,0 +1,174 @@
+R1
+@AD	Andorra
+@AE	The United Arab Emirates
+@AF	Afghanistan
+@AG	Antigua And Barbuda
+@AI	Anguilla
+@AL	Albania
+@AM	Armenia
+@AO	Angola
+@AQ	Antarctica
+@AR	Argentina
+@AS	American Samoa
+@AT	Austria
+@AU	Australia
+北京新闻广播 FM94.5	http://lhttp.qingting.fm/live/339/64k.mp3	0		北京
+北京交通广播 FM103.9	http://lhttp.qingting.fm/live/336/64k.mp3	0		北京
+上海新闻广播 FM93.4	http://lhttp.qingting.fm/live/270/64k.mp3	0		上海
+重庆新闻广播 FM96.8	http://lhttp.qingting.fm/live/1498/64k.mp3	0		重庆
+重庆交通广播 FM95.5	http://lhttp.qingting.fm/live/1500/64k.mp3	0		重庆
+河北新闻广播 FM104.3	http://lhttp.qingting.fm/live/1644/64k.mp3	0		石家庄
+河北交通广播 FM99.2	http://lhttp.qingting.fm/live/1646/64k.mp3	0		石家庄
+江苏新闻广播 FM93.7	http://lhttp.qingting.fm/live/4944/64k.mp3	0		南京
+浙江交通之声 FM93	http://lhttp.qingting.fm/live/4522/64k.mp3	0		杭州
+广西新闻广播 FM91.0	http://lhttp.qingting.fm/live/1753/64k.mp3	0		南宁
+海南新闻广播 FM88.6	http://lhttp.qingting.fm/live/1861/64k.mp3	0		海口
+云南新闻广播 FM105.8	http://lhttp.qingting.fm/live/1926/64k.mp3	0		昆明
+云南交通之声 FM91.8	http://lhttp.qingting.fm/live/1928/64k.mp3	0		昆明
+陕西交通广播 FM91.6	http://lhttp.qingting.fm/live/1601/64k.mp3	0		西安
+新疆新闻广播 FM96.1	http://lhttp.qingting.fm/live/1902/64k.mp3	0		乌鲁木齐
+新疆交通广播 FM94.9	http://lhttp.qingting.fm/live/1910/64k.mp3	0		乌鲁木齐
+CNR-1 中国之声	https://lhttp.qtfm.cn/live/15318317/64k.mp3	0		国内
+怀集音乐之声	https://lhttp.qingting.fm/live/4804/64k.mp3	0		国内
+国际新闻	https://lhttp.qtfm.cn/live/20500172/64k.mp3	0		国内
+清晨音乐台	http://lhttp.qingting.fm/live/4915/64k.mp3	0		国内
+两广之声音乐台	https://lhttp.qtfm.cn/live/20500149/64k.mp3	0		国内
+891线上音乐台 高清	https://live.fm891.net/192k.aac	0		国内
+安徽小说评书广播	https://lhttp.qtfm.cn/live/1951/64k.mp3	0		安徽
+50首经典古典音乐	https://lhttp-hw.qtfm.cn/live/5022308/64k.mp3	0		国内
+第一财经	http://lhttp.qingting.fm/live/276/64k.mp3	0		国内
+故事广播-阿基米德故事会	https://lhttp.qtfm.cn/live/20500182/64k.mp3	0		国内
+Fm891线上音乐台	https://lhttp.qtfm.cn/live/20500215/64k.mp3	0		国内
+广东珠江经济台	https://lhttp.qtfm.cn/live/1259/64k.mp3	0		广东
+上海经典音乐广播 FM94.7	http://lhttp.qingting.fm/live/267/64k.mp3	0		上海
+听云音乐台	https://m.tyradio.uk/radio.mp3	0		国内
+广东音乐之声	https://lhttp.qtfm.cn/live/1260/64k.mp3	0		广东
+Big B Radio亚洲音乐台	https://antares.dribbcast.com/proxy/apop?mp=/s	0		国内
+云梦音乐台	https://lhttp.qtfm.cn/live/20500187/64k.mp3	0		国内
+休息音乐🎶	https://az1.mediacp.eu/listen/airport-lounge-radio/radio.mp3	0		国内
+广东交通之声	https://lhttp.qtfm.cn/live/1262/64k.mp3	0		广东
+AsiaFM HD音乐台	https://lhttp.qtfm.cn/live/15318341/64k.mp3	0		国内
+OnFM 最舒服歌曲	https://cn.onfm.org/audio/stream	0		国内
+北京音乐广播	https://lhttp.qtfm.cn/live/332/64k.mp3	0		北京
+广东城市之声	https://lhttp.qtfm.cn/live/469/64k.mp3	0		广东
+杭州市广播电视台西湖之声	https://lhttp.qtfm.cn/live/1163/64k.mp3	0		杭州
+CNR-3 音乐之声	http://antiserver.kuwo.cn/anti.s?rid=MUSIC_190038250&response=res&format=mp3|aac&type=convert_url&br=128kmp3&agent=iPhone&callback=getlink&jpcallback=getlink.mp3	0		国内
+合肥故事广播	http://lhttp.qingting.fm/live/1961/64k.mp3	0		合肥
+长沙音乐广播	https://lhttp.qtfm.cn/live/20847/64k.mp3	0		长沙
+东方音乐电台 THMR	https://radio.yunmoan.cn/radio/touhou/320k	0		国内
+河南星河音乐广播	http://lhttp.qingting.fm/live/20210755/64k.mp3	0		河南
+深圳私家车广播 FM94.2	https://lhttp.qtfm.cn/live/1273/64k.mp3	0		深圳
+Bridge Radio - 华语 HITS （2）	https://das-edge14-live365-dal02.cdnstream.com/a57743_2	0		国内
+西安新闻广播	https://lhttp.qtfm.cn/live/1610/64k.mp3	0		西安
+广州新闻资讯广播台	http://lhttp.qingting.fm/live/4848/64k.mp3	0		广州
+Auto FM汽车联播网	https://lhttp.qtfm.cn/live/15318569/64k.mp3	0		国内
+MY FM全国音乐频道·广州	http://lhttp.qingting.fm/live/20194/64k.mp3	0		广州
+苏州都市音乐广播	http://lhttp.qingting.fm/live/2803/64k.mp3	0		苏州
+深圳飞扬971 FM97.1	https://lhttp.qtfm.cn/live/1271/64k.mp3	0		深圳
+广州汽车音乐电台金曲音乐广播	http://lhttp.qingting.fm/live/20192/64k.mp3	0		广州
+厦门音乐广播	https://lhttp.qtfm.cn/live/1739/64k.mp3	0		厦门
+福建海峡之声	https://lhttp.qtfm.cn/live/1744/64k.mp3	0		福建
+阿基米德-健康电台	https://lhttp.qtfm.cn/live/20500232/64k.mp3	0		国内
+郑州音乐广播	https://lhttp.qtfm.cn/live/4921/64k.mp3	0		郑州
+龙泉驿区龙泉人民广播电台	https://lhttp.qingting.fm/live/20207769/64k.mp3?app_id=web	0		国内
+上海东广新闻资讯广播	http://lhttp.qingting.fm/live/275/64k.mp3	0		上海
+郑州交通广播	https://lhttp.qtfm.cn/live/1211/64k.mp3	0		郑州
+苏州新闻广播	http://lhttp.qingting.fm/live/2808/64k.mp3	0		苏州
+四川新闻广播	https://lhttp.qtfm.cn/live/4906/64k.mp3	0		四川
+广西教育广播 私家车930	https://lhttp.qtfm.cn/live/1756/64k.mp3	0		广西
+贵港综合广播/贵港金曲1019/FM101.9	https://lhttp.qtfm.cn/live/20697/64k.mp3	0		国内
+厦门综合广播	http://lhttp.qingting.fm/live/1737/64k.mp3	0		厦门
+泉州刺桐之声	http://lhttp.qingting.fm/live/5022360/64k.mp3	0		泉州
+上海戏剧曲艺广播 AM1197 FM97.2	https://lhttp.qtfm.cn/live/269/64k.mp3	0		上海
+上海交通广播 FM105.7	https://lhttp.qtfm.cn/live/266/64k.mp3	0		上海
+天津静海区广播电台	http://lhttp.qingting.fm/live/20212227/64k.mp3	0		天津
+Flaix FM Andorra	https://streaming.giraweb.com/8020/stream	1	AD	hits,pop
+Rádio Ondas de Portugal	https://ssl.ndvendas.eu:9538/stream.mp3/;	1	AD	fado,folclore,pimba,po
+Flaixbac Andorra	https://streaming.giraweb.com/8010/stream	1	AD	dance,pop,rock
+Exclusively Pink Floyd - HITS	https://streaming.exclusive.radio/er-app/pinkfloydhits/icecast.audio	1	AE	progressive rock
+Quran Radio From Sharjah	https://l3.itworkscdn.net/smcquranlive/quranradiolive/icecast.audio	1	AE	islam
+Exclusively Iron Maiden	https://streaming.exclusive.radio/er/ironmaiden/icecast.audio	1	AE	heavy metal,iron maide
+Exclusively Led Zeppelin - Onl	https://streaming.exclusive.radio/er-app/ledzeppelinhits/icecast.audio	1	AE	70s,album rock,arena rock,brit
+Exclusively The Beatles	http://streaming.exclusive.radio/er/beatles/icecast.audio	1	AE	am pop,british invasion,britis
+Exclusive Radio – Black Sabbat	https://streaming.exclusive.radio/er/blacksabbath/icecast.audio	1	AE	black sabbath,doom metal,heavy
+Exclusively Guns N’ Roses	https://streaming.exclusive.radio/er/gunsnroses/icecast.audio	1	AE	guns n' roses,hard rock,rock
+Exclusively Deep Purple	https://streaming.exclusive.radio/er/deeppurple/icecast.audio	1	AE	arena rock,british metal,class
+Exclusively Queen - HITS	https://streaming.exclusive.radio/er-app/queenhits/icecast.audio	1	AE	opera rock,pop
+Exclusive Radio – Bob Marley	https://streaming.exclusive.radio/er/bobmarley/icecast.audio	1	AE	
+Positively Sleep Classical -om	https://streaming.positivity.radio/pr/sleepclassical/icecast.audio	1	AE	ambient,classic,sleep
+Exclusively ABBA	https://streaming.exclusive.radio/er/abba/icecast.audio	1	AE	pop,pop music
+Exclusively Pink Floyd	https://streaming.exclusive.radio/er/pinkfloyd/icecast.audio	1	AE	classic rock,pink floyd,rock
+Exclusively Madonna	https://streaming.exclusive.radio/er/madonna/icecast.audio	1	AE	madonna
+Exclusively Genesis	https://2.mystreaming.net/er/genesis/icecast.audio	1	AE	art rock,progressive rock
+Positively Christmas Carols -o	https://2.mystreaming.net/er/christmascarols/icecast.audio	1	AE	christmas,hits
+Easy Kenny G	https://nl4.mystreaming.net/uber/easykennyg/icecast.audio	1	AE	funky,smooth jazz
+Big FM 106.2 UAE	https://funasia.streamguys1.com/live4	1	AE	
+Classical Radio - Vivaldi	https://drive.uber.radio/uber/crvivaldi/icecast.audio	1	AE	classical
+Exclusively Bob Marley	http://streaming.exclusive.radio/er/bobmarley/icecast.audio	1	AE	pop music
+BBC UNHCR	http://stream.live.vc.bbcmedia.co.uk/bbc_pashto_radio	1	AF	
+	http://hydra.cdnstream.com/1822_128	1	AF	classical
+Radio La Senda Antigua	https://playerservices.streamtheworld.com/api/livestream-redirect/LA_RED_AM910AAC.aac	1	AG	
+Vibz FM	https://testvibz-silcomwireless.radioca.st/stream.mp3	1	AG	
+Klass FM 92.9	http://klassfm929.radioca.st:8165/stream	1	AI	
+Klass FM 92.9	https://klassfm929.radioca.st/;	1	AI	
+WRNO-HD2 Throwback 96.3 FM	http://stream.revma.ihrhls.com/zc5873	1	AI	00s,90s,classic hits,r
+Best Pro Electronic	https://az1.sednastream.com/radio/8150/Live?1582297952	1	AL	electronic,tech house,
+Albania 360 Radio	https://radio.albania360.net/listen/albania_360_radio/radio.mp3	1	AL	
+Top Albanian Radio	https://live.top-media.al/tar	1	AL	
+Lav Radio	https://eu.stream4cast.com/proxy/lavradio/stream	1	AM	armenian
+XFM Radio	https://eu.stream4cast.com/proxy/xfmradio/stream	1	AM	
+AfriRádio	https://cast4.asurahosting.com/proxy/afriradi/stream	1	AO	
+Radio Luanda	https://paineldj5.com.br:20089/stream	1	AO	
+Radio Kuia Bue	https://a11.asurahosting.com:7400/radio.aac	1	AO	african music,salsa
+Rádio MFM	https://centova87.instainternet.com/proxy/radiomfm?mp=/live	1	AO	news,talk
+RadiumFM World	https://stream.radiumfm.com/world	1	AQ	ai generated,jazz,news
+La 100 - 99.9 FM - Grupo Clarín - Buenos Aires	https://playerservices.streamtheworld.com/api/livestream-redirect/FM999_56.mp3	1	AR	99.9 fm,argentina,buen
+Mitre AM 790. AAC Alta. Ciudad de Buenos Aires	https://playerservices.streamtheworld.com/api/livestream-redirect/AM790_56AAC.aac	1	AR	
+Radio Mitre	http://playerservices.streamtheworld.com/api/livestream-redirect/AM790_56AAC_SC	1	AR	news
+Rock And Pop FM 95.9 (Rock & Pop) Ciudad de Bu	https://playerservices.streamtheworld.com/api/livestream-redirect/ROCKANDPOPAAC.aac	1	AR	
+Metro 95.1	https://playerservices.streamtheworld.com/api/livestream-redirect/METRO.mp3	1	AR	95.1,95.1 fm,argentina
+La 100 Clásicos - Disco Retro	https://27323.live.streamtheworld.com/FCLASICOS_56AAC.aac?	1	AR	dance,disco hits
+Aspen 102.3 (AAC Stream)	http://24503.live.streamtheworld.com/ASPENAAC.aac	1	AR	classic hits,other,pop,rock
+EL CLUB DE LA PLUMA	https://streaming01.shockmedia.com.ar:10728/stream	1	AR	folklore,radio comunitaria,rad
+Vorterix	https://ice2.edge-apps.net/radio1_high-20057.audio	1	AR	
+100.7 Universidad	https://vps-c0159cbc.vps.ovh.ca/6256/;	1	AR	radio hablada,radio universita
+FM CERES 98.7	https://streaming.escuchanosonline.com/8410/stream	1	AR	deportes,entretenimiento,infor
+AM Con Vos 1420. AM 1420	https://radio06.cehis.net:9014/stream	1	AR	am 1420,am con vos
+221 Radio	https://01.solumedia.com.ar:8612/stream	1	AR	
+D Sports Radio	http://24483.live.streamtheworld.com/DSPORTSRADIO_SC	1	AR	
+Vinilo Mix	https://audiopanel.com.ar:8010/radio.aac	1	AR	80s,90s,oldies
+Fm Gualamba Resistencia	https://ssl.radiosnethosting.com/?port=9072	1	AR	resistencia chaco
+Radio Nacional Clásica 96.7 FM	https://sa.mp3.icecast.magma.edge-access.net/sc_rad37	1	AR	
+Rincón Gaucho	https://dj91.hostingnuclear.com/9952/stream	1	AR	
+Acqua FM 100.1	https://strcdn.klm99.com:10985/acquavillagesell	1	AR	dance,hits,top100
+96.1 Shopping Classics	https://stream4.suenas.net/shoppingclassics	1	AR	
+Fm Christmas classics	https://listen.181fm.com/181-xtraditional_128k.mp3	1	AS	
+Christmas Classics	http://listen.181fm.com/181-xtraditional_128k.mp3?listenerId=esAdblock074493&aw_0_1st.playerid=esPlayer&aw_0_1st.skey=1669379836	1	AS	
+ORF Hitradio Ö3 | HQ	https://orf-live.ors-shoutcast.at/oe3-q2a	1	AT	orf,pop
+FM4 | ORF | HQ	https://orf-live.ors-shoutcast.at/fm4-q2a	1	AT	orf,alternative mainst
+FM4 | ORF	https://orf-live.ors-shoutcast.at/fm4-q1a	1	AT	orf,alternative mainst
+Ö1 | ORF | HQ	http://orf-live.ors-shoutcast.at/oe1-q2a	1	AT	orf
+ORF Hitradio Ö3	https://ors-sn03.ors-shoutcast.at/oe3-q1a	1	AT	orf,pop
+Lounge.FM - 100% Austria	https://s35.derstream.net/100austria.mp3	1	AT	downtempo,easy listening,loung
+radio 88.6	http://radio886.at/streams/radio_88.6/mp3	1	AT	rock
+88.6 Hard Rock	http://radio886.at/streams/88.6_Hard_Rock/mp3	1	AT	hard rock
+KroneHit Digital	http://onair-ha1.krone.at/kronehit1058.mp3	1	AT	
+ORF Radio Wien	http://orf-live.ors-shoutcast.at/wie-q1a	1	AT	orf
+ORF Radio Oberösterreich | HQ	https://orf-live.ors-shoutcast.at/ooe-q2a	1	AT	orf
+88.6 Classic Rock	http://radio886.at/streams/88.6_Classic_Rock/mp3	1	AT	classic rock
+KroneHit Radio	http://onair-ha1.krone.at/kronehit64.aac	1	AT	adult contemporary
+Radio Vorarlberg	https://orf-live.ors-shoutcast.at/vbg-q1a	1	AT	orf
+Gamesboro Radio - Video Game M	https://radio.gamesboro.org/listen/gamesboro_radio/radio.mp3	1	AT	chiptune,game,nintendo,playsta
+ORF Radio Niederösterreich | H	http://orf-live.ors-shoutcast.at/noe-q2a	1	AT	orf
+Ö1 | ORF	http://orf-live.ors-shoutcast.at/oe1-q1a	1	AT	orf
+88.6 Metal	http://radio886.at/streams/88.6_Metal/mp3	1	AT	metal
+Rock Antenne Österreich	http://s6-webradio.webradio.de/rockantenne-oesterreich	1	AT	classic rock,rock
+Eurodance-X-Press	https://secureonair.krone.at/eurodance.aac	1	AT	90s,dance,eurodance,top40
+Sky News Australia Radio	https://playerservices.streamtheworld.com/api/livestream-redirect/NOVA_SKYNEWSAAC.aac	1	AU	conservative,discussio
+80s 90s Super Pop Hits	https://s4.myradiostream.com:7344/listen.mp3?	1	AU	80s,90s,hits
+CNN	https://tunein.cdnstream1.com/2868_96.mp3	1	AU	
+Nightride FM Chillsynth	https://stream.nightride.fm/chillsynth.mp3	1	AU	chillsynth,chillwave,instrumen
+AC878 澳洲华语FM电台	https://stream4.rcast.net/71937/#?.mp3	1	AU	full service
+Smooth Relax Australia (AAC+ 3	http://playerservices.streamtheworld.com/api/livestream-redirect/SMOOTHRELAX_SYD_AAC320.aac	1	AU	soft adult contemporary
+1029 Hot Tomato	http://playerservices.streamtheworld.com/api/livestream-redirect/GOL_HOTTOMATO.mp3	1	AU	
+ABC Radio National AAC+	http://abc.streamguys1.com/live/rnnsw/icecast.audio	1	AU	abc,features,information,news,
