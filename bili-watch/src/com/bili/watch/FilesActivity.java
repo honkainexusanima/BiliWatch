@@ -32,7 +32,9 @@ import java.util.Map;
  *   Android/data/com.bili.watch/files/Music       下载的音乐与同名 .lrc
  *   Android/data/com.bili.watch/files/recordings  电台/电视/直播录下来的音视频
  *
- * 支持多级文件夹自建、批量选择后删除/移动/置顶/重命名，文件夹也能改名和删。
+ * 支持多级文件夹自建、批量选择后删除/移动/导出/置顶/重命名，文件夹也能改名和删。
+ * 导出：Android 5.0+ 弹系统选目录界面，用户自己挑路径（照片/下载/内存卡都行）；
+ *       4.4 没有选目录，退到 应用外部目录/导出，数据线接电脑即可拷走。
  */
 public class FilesActivity extends Activity {
     private static final String PIN_KEY = "files_pin";
@@ -139,12 +141,20 @@ public class FilesActivity extends Activity {
         selBar.setVisibility(View.GONE);
         selBar.setPadding(0, Ui.dp(this, 3), 0, Ui.dp(this, 4));
         selInfo = Ui.text(this, "已选 0", 9f, Ui.SUB);
-        selBar.addView(selInfo, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        selBar.addView(action("删除", v -> doDelete()));
-        selBar.addView(action("移动", v -> doMove()));
-        selBar.addView(action("置顶", v -> doPin()));
-        selBar.addView(action("改名", v -> doRename()));
-        selBar.addView(action("全选", v -> selectAll()));
+        selBar.addView(selInfo, Ui.lp(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 0f));
+        // 按钮多了，窄屏会挤成一坨：放进横向滚动条，宽度不够就左右滑
+        HorizontalScrollView actScroll = new HorizontalScrollView(this);
+        actScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout actRow = Ui.row(this);
+        actRow.addView(action("导出", v -> doExport()));
+        actRow.addView(action("移动", v -> doMove()));
+        actRow.addView(action("删除", v -> doDelete()));
+        actRow.addView(action("置顶", v -> doPin()));
+        actRow.addView(action("改名", v -> doRename()));
+        actRow.addView(action("全选", v -> selectAll()));
+        actScroll.addView(actRow);
+        selBar.addView(actScroll, Ui.lp(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         page.addView(selBar);
 
         root.addView(page, new FrameLayout.LayoutParams(
@@ -609,6 +619,76 @@ public class FilesActivity extends Activity {
         } catch (Throwable t) {
             return false;
         }
+    }
+
+    /* ---------------- 导出到别处 ---------------- */
+
+    private void doExport() {
+        final List<File> fs = picked();
+        if (fs.isEmpty() || gone()) return;
+        if (!Exporter.canTree()) {
+            // 4.4 没有系统选目录，只能导到应用外部目录
+            final File dir = Exporter.appDir(this);
+            new AlertDialog.Builder(this)
+                    .setMessage("Android 4.4 不支持自己挑目录，会导到：\n" + dir.getAbsolutePath()
+                            + "\n接数据线到电脑就能拷走。继续？")
+                    .setPositiveButton("导出", (d, w) -> runExportAppDir(fs))
+                    .setNegativeButton("算了", null)
+                    .show();
+            return;
+        }
+        try {
+            startActivityForResult(Exporter.pickTree(this), Exporter.REQ_TREE);
+        } catch (Throwable t) {
+            // 个别精简系统把 DocumentsUI 删了
+            Ui.toast(this, "这台设备没有选目录界面，改导到应用目录");
+            runExportAppDir(fs);
+        }
+    }
+
+    private void runExportAppDir(final List<File> fs) {
+        Ui.toast(this, "开始导出 " + fs.size() + " 项…");
+        final File dir = Exporter.appDir(this);
+        Ui.bg(() -> {
+            final int ok = Exporter.toAppDir(FilesActivity.this, fs);
+            Ui.ui(() -> {
+                if (gone()) return;
+                Ui.toast(FilesActivity.this, ok == fs.size()
+                        ? "已导出 " + ok + " 项到 " + dir.getName()
+                        : "导出完成 " + ok + "/" + fs.size() + " 项，失败的可能是空间不够");
+                clearSel();
+                render();
+            });
+        });
+    }
+
+    private void runExportTree(final android.net.Uri tree, final List<File> fs) {
+        Ui.toast(this, "开始导出 " + fs.size() + " 项…");
+        Ui.bg(() -> {
+            final int ok = Exporter.toTree(FilesActivity.this, tree, fs);
+            Ui.ui(() -> {
+                if (gone()) return;
+                Ui.toast(FilesActivity.this, ok == fs.size()
+                        ? "已导出 " + ok + " 项"
+                        : "导出完成 " + ok + "/" + fs.size() + " 项，失败的可能是空间不够");
+                clearSel();
+                render();
+            });
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != Exporter.REQ_TREE) return;
+        if (res != RESULT_OK || data == null || data.getData() == null) return;
+        final android.net.Uri tree = data.getData();
+        final List<File> fs = picked();
+        if (fs.isEmpty()) {
+            Ui.toast(this, "选的文件已经不在了，重新选一次");
+            return;
+        }
+        runExportTree(tree, fs);
     }
 
     private void doMove() {
