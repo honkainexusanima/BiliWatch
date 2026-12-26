@@ -197,6 +197,25 @@ public final class Models {
         }
     }
 
+    /** 清晰度 id → 列表里显示的名字（播放器、下载共用一套）。 */
+    public static String qnName(int qn) {
+        switch (qn) {
+            case 6: return "240P";
+            case 16: return "360P";
+            case 32: return "480P";
+            case 64: return "720P";
+            case 74: return "720P60";
+            case 80: return "1080P";
+            case 112: return "1080P+";
+            case 116: return "1080P60";
+            case 120: return "4K";
+            case 125: return "HDR";
+            case 126: return "杜比视界";
+            case 127: return "8K";
+            default: return qn > 0 ? qn + "P" : "未知";
+        }
+    }
+
     /** 直播间天选时刻（抽奖）。 */
     public static class Lottery {
         public long id = 0;

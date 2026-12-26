@@ -1,6 +1,7 @@
 # BiliWatch
 
-> 最新 2.9.243（versionCode 273）+ YouTube 扩展 1.5：本地文件页新增「导出」——已下载的视频/音乐/录制可长按多选后导到自己挑的路径（Android 5.0+ 弹系统选目录界面，4.4 导到应用目录/导出，重名自动加序号）；媒体中心仍是收音机 1584 台 / 电视 245 频道 / 在线音乐（歌单、专辑、歌词、下载）全原生；播放器切后台被回收能一键回前台或彻底停止，定时关闭可指定时刻。
+> 最新 2.9.244（versionCode 274）+ YouTube 扩展 1.5：下载画质不再卡在 720P——4K/1080P60/HDR 只有 DASH 有，现在要高清时自动分轨下载（视频轨 + 音频轨）并用系统 MediaMuxer 合成 mp4，清晰度列表也把 DASH 档位合进来；本地文件可多选导出到自选路径；媒体中心三类全原生；播放器后台兜底与定时关闭指定时刻照旧。
+
 
 
 
@@ -27,21 +28,21 @@
 - 后台播放：收音机 / 电视 / 音乐 / 普通视频切后台、熄屏、锁屏都不停；视频类会自动摘掉画面只留声音，回前台接回画面；通知栏与锁屏提供上一集 / 暂停 / 下一集 / 关闭
 - 检查更新：读取 GitHub 上的 `BiliWatch-update` 版本清单，比对 versionCode，下载后校验大小与 SHA-256 再交给系统安装器
 
-## 下载（2.9.243）
+## 下载（2.9.244）
 
 | 平台 | 包 |
 | --- | --- |
-| Android 7.0+（minSdk 24） | [BiliWatch-2.9.243.apk](https://aka.doubaocdn.com/s/DTLOvlDmmU) |
-| Android 4.4+（minSdk 19） | [BiliWatch-2.9.243-lite.apk](https://aka.doubaocdn.com/s/4Go37n8ZUB) |
-| YouTube 扩展 | [BiliWatch-YouTube-ext-1.5.apk](https://aka.doubaocdn.com/s/B2khx0LVuF) |
-| Windows x64（内置 JRE） | [BiliWatch-2.9.243-win-x64.zip](https://aka.doubaocdn.com/s/8uOJ2NDmLU) |
-| Debian/Ubuntu | [biliwatch_2.9.243_amd64.deb](https://aka.doubaocdn.com/s/3oiphQDrq0) |
-| 通用便携包（需本机 Java 11+） | [BiliWatch-2.9.243-portable.zip](https://aka.doubaocdn.com/s/4HLMQXSXV0) |
-| macOS Intel | [BiliWatch-2.9.243-mac-x64.zip](https://aka.doubaocdn.com/s/00URo7uzVe) |
-| macOS Apple 芯片 | [BiliWatch-2.9.243-mac-arm64.zip](https://aka.doubaocdn.com/s/MpxRtTk5D5) |
-| 源码 | [BiliWatch-src-2.9.243.tgz](https://aka.doubaocdn.com/s/TRpAADhZiV) · [BiliWatch-desktop-src-2.9.243.tgz](https://aka.doubaocdn.com/s/R3CKo1HvN0) |
+| Android 7.0+（minSdk 24） | [BiliWatch-2.9.244.apk](https://aka.doubaocdn.com/s/yU7jox6uWX) |
+| Android 4.4+（minSdk 19） | [BiliWatch-2.9.244-lite.apk](https://aka.doubaocdn.com/s/k4IGBgmWVl) |
+| YouTube 扩展 | [BiliWatch-YouTube-ext-1.5.apk](https://aka.doubaocdn.com/s/hApVtw9JEh) |
+| Windows x64（内置 JRE） | [BiliWatch-2.9.244-win-x64.zip](https://aka.doubaocdn.com/s/8FXuCssECa) |
+| Debian/Ubuntu | [biliwatch_2.9.244_amd64.deb](https://aka.doubaocdn.com/s/utbYmTBQOx) |
+| 通用便携包（需本机 Java 11+） | [BiliWatch-2.9.244-portable.zip](https://aka.doubaocdn.com/s/2EseQmmV7f) |
+| macOS Intel | [BiliWatch-2.9.244-mac-x64.zip](https://aka.doubaocdn.com/s/5J7SVuVIqN) |
+| macOS Apple 芯片 | [BiliWatch-2.9.244-mac-arm64.zip](https://aka.doubaocdn.com/s/JQFBiCNynn) |
+| 源码 | [BiliWatch-src-2.9.244.tgz](https://aka.doubaocdn.com/s/NfoOnzsVsd) · [BiliWatch-desktop-src-2.9.244.tgz](https://aka.doubaocdn.com/s/3yi9uZJpoK) |
 
-全部产物同步在 [Releases](https://github.com/honkainexusanima/BiliWatch-update/releases/tag/v2.9.243)。
+全部产物同步在 [Releases](https://github.com/honkainexusanima/BiliWatch-update/releases/tag/v2.9.244)。
 
 ## 构建
 

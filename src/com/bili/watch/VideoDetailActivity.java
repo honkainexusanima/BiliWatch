@@ -479,7 +479,7 @@ public class VideoDetailActivity extends Activity {
         list.addView(hint);
     }
 
-    private static final int[] DL_QNS = {16, 32, 64, 80, 112, 120};
+    private static final int[] DL_QNS = {16, 32, 64, 80, 112, 116, 120, 127};
     private java.util.List<Integer> availQns = new java.util.ArrayList<>();
     private boolean qualLoaded = false;
 
@@ -494,9 +494,7 @@ public class VideoDetailActivity extends Activity {
             for (int i = 0; i < DL_QNS.length; i++) {
                 int q = DL_QNS[i];
                 if (!availQns.contains(q)) continue;   // 该片源 / 账号没有的档位直接不列出
-                String n = PLAY_NAMES[i];
-                if (q == 112) n = "1080P+ 高码率";
-                if (q == 120) n = "4K 超清";
+                String n = Models.qnName(q) + "（" + (q > 80 ? "DASH 合成" : "单文件") + "）";
                 names.add(n);
                 targets.add(q);
             }
@@ -522,11 +520,18 @@ public class VideoDetailActivity extends Activity {
         }
         Ui.toast(this, "读取可用清晰度…");
         new Thread(() -> {
+            // 旧路子只问 durl，列表天然止步 1080P；现在把 DASH 的 accept_quality 也算进来
             java.util.List<Integer> got = new java.util.ArrayList<>();
             try {
-                Models.PlayInfo pi = BiliApi.play(aid, c, Prefs.getInt("quality", 32));
-                if (pi != null && pi.qual != null) got.addAll(pi.qual);
+                got.addAll(BiliApi.qualities(aid, c));
             } catch (Throwable ignored) {
+            }
+            if (got.isEmpty()) {
+                try {
+                    Models.PlayInfo pi = BiliApi.play(aid, c, Prefs.getInt("quality", 32));
+                    if (pi != null && pi.qual != null) got.addAll(pi.qual);
+                } catch (Throwable ignored) {
+                }
             }
             final java.util.List<Integer> f = got;
             runOnUiThread(() -> {
@@ -1295,9 +1300,9 @@ public class VideoDetailActivity extends Activity {
 
     /* ---------------- 播放 ---------------- */
 
-    private static final int[] PLAY_QNS = {16, 32, 64, 80, 112, 120};
+    private static final int[] PLAY_QNS = {16, 32, 64, 80, 112, 116, 120};
     private static final String[] PLAY_NAMES = {"360P 省流", "480P 均衡", "720P 清晰",
-            "1080P 高清", "1080P+ 高码率", "4K 超清"};
+            "1080P 高清", "1080P+ 高码率", "1080P60 高帧率", "4K 超清"};
 
     private void openYoutube() {
         try {

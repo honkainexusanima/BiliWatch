@@ -646,6 +646,113 @@ public final class BiliApi {
         return info;
     }
 
+    /** DASH 取流结果：4K/1080P60/HDR 这些只在 DASH 里有，durl 那份单文件 mp4 拿不到。 */
+    public static final class Dash {
+        public String videoUrl = "";
+        public String audioUrl = "";
+        public int id;        // 清晰度 id：120=4K，116=1080P60，80=1080P…
+        public int height;
+        public int frame;     // 帧率（x1000，如 60000）
+        public int codecid;   // 7=AVC，12=HEVC，13=AV1
+
+        public boolean ok() {
+            return videoUrl != null && !videoUrl.isEmpty();
+        }
+
+        public String name() {
+            String n = Models.qnName(id);
+            if (frame >= 50000 && !n.endsWith("60")) n += "60";
+            return n;
+        }
+    }
+
+    /**
+     * 取 DASH 流（音视频分离）。wantQn 是上限：4K 需要登录 + 大会员，普通登录给到 1080P，
+     * 未登录只有 360P/480P —— 这是账号权限，不是接口坏了。
+     */
+    public static Dash dash(long aid, long cid, int wantQn) throws IOException {
+        JSONObject r = playReq(dashQuery(aid, cid));
+        JSONObject d = r.optJSONObject("data");
+        JSONObject dash = d == null ? null : d.optJSONObject("dash");
+        if (dash == null) return null;
+        JSONArray vs = dash.optJSONArray("video");
+        JSONArray as = dash.optJSONArray("audio");
+        Dash best = null;
+        for (int i = 0; vs != null && i < vs.length(); i++) {
+            JSONObject o = vs.optJSONObject(i);
+            if (o == null) continue;
+            int id = o.optInt("id", 0);
+            if (id <= 0 || id > wantQn) continue;
+            String u = url(o.optString("baseUrl", o.optString("base_url", "")));
+            if (u.isEmpty()) continue;
+            int cc = o.optInt("codecid", 7);
+            if (best == null || id > best.id
+                    || (id == best.id && rank(cc) < rank(best.codecid))) {
+                Dash one = new Dash();
+                one.videoUrl = u;
+                one.id = id;
+                one.height = o.optInt("height", 0);
+                one.frame = o.optInt("frameRate", o.optInt("frame_rate", 0));
+                one.codecid = cc;
+                best = one;
+            }
+        }
+        if (best == null) return null;
+        // 音轨：优先 AAC（兼容性最好），同等编码取高码率
+        long bw = -1;
+        int ac = -1;
+        for (int i = 0; as != null && i < as.length(); i++) {
+            JSONObject o = as.optJSONObject(i);
+            if (o == null) continue;
+            String u = url(o.optString("baseUrl", o.optString("base_url", "")));
+            if (u.isEmpty()) continue;
+            String mime = o.optString("mimeType", o.optString("mime_type", ""));
+            int score = mime.contains("mp4a") ? 2 : mime.contains("flac") ? 1 : 0;
+            long b = o.optLong("bandwidth", 0);
+            if (score > ac || (score == ac && b > bw)) {
+                ac = score;
+                bw = b;
+                best.audioUrl = u;
+            }
+        }
+        return best;
+    }
+
+    private static int rank(int codecid) {
+        return codecid == 7 ? 0 : codecid == 12 ? 1 : 2;   // AVC > HEVC > AV1
+    }
+
+    private static String dashQuery(long aid, long cid) {
+        return "?avid=" + aid + "&cid=" + cid + "&qn=127&fnval=4048&fnver=0&fourk=1"
+                + "&platform=pc&high_quality=1&gaia_source=pre-load&voice_balance=1";
+    }
+
+    /**
+     * 这个视频/这个账号到底能看哪些清晰度：DASH 的 accept_quality（含 4K/1080P60）
+     * 与 durl 的 accept 合并，界面按它列选项，不再只到 720P。
+     */
+    public static java.util.List<Integer> qualities(long aid, long cid) {
+        java.util.LinkedHashSet<Integer> set = new java.util.LinkedHashSet<>();
+        try {
+            JSONObject r = playReq(dashQuery(aid, cid));
+            JSONObject d = r.optJSONObject("data");
+            JSONArray aq = d == null ? null : d.optJSONArray("accept_quality");
+            for (int i = 0; aq != null && i < aq.length(); i++) {
+                int v = aq.optInt(i, 0);
+                if (v > 0) set.add(v);
+            }
+        } catch (Throwable ignored) {
+        }
+        try {
+            Models.PlayInfo pi = play(aid, cid, 32);
+            if (pi != null) for (Integer q : pi.qual) if (q != null && q > 0) set.add(q);
+        } catch (Throwable ignored) {
+        }
+        java.util.List<Integer> out = new java.util.ArrayList<>(set);
+        java.util.Collections.sort(out, java.util.Collections.reverseOrder());
+        return out;
+    }
+
     /** 只取音频轨（DASH 里的 AAC/FLAC）：音乐页兜底音源用，省流量也不怕视频被删。 */
     public static String playAudio(long aid, long cid) throws IOException {
         String q = "?avid=" + aid + "&cid=" + cid + "&qn=0&fnval=16&fnver=0&fourk=1"

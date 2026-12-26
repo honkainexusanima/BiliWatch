@@ -9,6 +9,10 @@ import java.io.IOException;
 /**
  * 离线下载统一入口：取流 → 落 .part → 校验改名 → 成品放 downloads/。
  * 文件名沿用「标题_aid_清晰度.mp4」，缓存页据此列表与播放。
+ *
+ * 画质上限定死的原因：durl（单文件 mp4）最高只到 1080P，4K/1080P60/HDR/杜比只有 DASH 有，
+ * 所以 4K 一定得走 DASH：分别下视频轨和音频轨，再用系统的 MediaMuxer 合成一个 mp4。
+ * 账号没登录/没大会员时，接口本身就只放 360P–1080P，这不是客户端能绕过的。
  */
 public final class Downloader {
 
@@ -113,13 +117,32 @@ public final class Downloader {
             return;
         }
         Ui.bg(() -> {
-            Models.PlayInfo pi;
+            // durl 上限 1080P：要更高的清晰度，或 durl 实际给不到要的档位时，才去问 DASH
+            Models.PlayInfo pi = null;
             try {
-                pi = BiliApi.play(aid, cid, qn);
-            } catch (Throwable t) {
-                String m = t.getMessage();
-                Ui.ui(() -> cb.fail(m == null || m.isEmpty() ? "取流失败" : m));
+                pi = BiliApi.play(aid, cid, Math.min(qn, 80));
+            } catch (Throwable ignored) {
+            }
+            BiliApi.Dash hi = null;
+            if (qn > 80 || pi == null || pi.url.isEmpty() || pi.quality < qn) {
+                try {
+                    hi = BiliApi.dash(aid, cid, qn);
+                } catch (Throwable ignored) {
+                }
+            }
+            final int durlQ = pi == null ? 0 : pi.quality;
+            if (hi != null && hi.ok() && hi.audioUrl != null && !hi.audioUrl.isEmpty()
+                    && hi.id > durlQ) {
+                runDash(a, aid, cid, qn, title, hi, cb);
                 return;
+            }
+            if (pi == null || pi.url.isEmpty()) {
+                Ui.ui(() -> cb.fail("取流失败：这个视频没有可下的清晰度"));
+                return;
+            }
+            if (pi.quality < qn) {
+                final String low = pi.qualityName();
+                Ui.ui(() -> Ui.toast(a, "这个视频/账号最高只到 " + low + "，按 " + low + " 下载"));
             }
             final Models.PlayInfo got = pi;
             Task busy = taskOf(aid, qn);
@@ -176,6 +199,170 @@ public final class Downloader {
                 Ui.ui(() -> cb.fail(m == null || m.isEmpty() ? "下载中断" : m));
             }
         });
+    }
+
+    /* ---------------- DASH：分轨下载 + 合成 ---------------- */
+
+    private static void runDash(final Activity a, final long aid, final long cid, final int qn,
+                                final String title, final BiliApi.Dash d, final Cb cb) {
+        Task busy = taskOf(aid, qn);
+        if (busy != null && "下载中".equals(busy.state)) {
+            Ui.ui(() -> cb.fail("这个视频已经在下载"));
+            return;
+        }
+        File dir = dir(a);
+        String name = (title == null ? "" : title).replaceAll("[\\\\/:*?\"<>|]", "_");
+        if (name.isEmpty()) name = "视频" + aid;
+        if (name.length() > 32) name = name.substring(0, 32);
+        final String qname = d.name();
+        final File out = new File(dir, name + "_" + aid + "_" + qname + ".mp4");
+        if (out.isFile() && out.length() > 1024) {
+            Ui.ui(() -> cb.done(out, qname, out.length()));
+            return;
+        }
+        final File partV = new File(dir, out.getName() + ".v.part");
+        final File partA = new File(dir, out.getName() + ".a.part");
+        final File tmpOut = new File(dir, out.getName() + ".mux.part");
+        Task same = taskOf(aid, qn);
+        final Task task = same == null ? new Task(aid, cid, qn, name) : same;
+        task.state = "下载中";
+        task.pct = 0;
+        task.url = safe(d.videoUrl);
+        StreamServer.allow(safe(d.videoUrl));
+        StreamServer.allow(safe(d.audioUrl));
+        if (same == null) TASKS.add(task);
+        final Progress.Ticket tk = Progress.begin(a, "下载 " + name);
+        final int[] last = {-1};
+        final int[] pct = {0};
+        try {
+            StreamServer.download(safe(d.videoUrl), partV, (done, total) -> {
+                if (total <= 0) return;
+                int p = (int) (done * 100 / total) * 70 / 100;   // 视频轨占 0–70%
+                tick(task, tk, p, last, "视频轨", done, total, cb, pct);
+            });
+            StreamServer.download(safe(d.audioUrl), partA, (done, total) -> {
+                if (total <= 0) return;
+                int p = 70 + (int) (done * 100 / total) * 25 / 100;  // 音频轨 70–95%
+                tick(task, tk, p, last, "音频轨", done, total, cb, pct);
+            });
+            tk.update("合成音轨 95% · " + qname, 95);
+            task.pct = 95;
+            boolean ok = mux(partV, partA, tmpOut);
+            if (!ok) throw new IOException("音视频合成失败（这台设备的解码器读不了 " + qname + "，换个清晰度试试）");
+            if (!tmpOut.renameTo(out)) throw new IOException("写不进 " + out.getName());
+            task.state = "完成";
+            task.pct = 100;
+            final long sz = out.length();
+            tk.done("下载完成 · " + Ui.sizeText(sz));
+            Ui.ui(() -> cb.done(out, qname, sz));
+            saveExtras(aid, cid, out);
+        } catch (Throwable t) {
+            partV.delete();
+            partA.delete();
+            tmpOut.delete();
+            if ("下载中".equals(task.state)) task.state = "失败";
+            String m = t.getMessage();
+            tk.fail("下载中断：" + (m == null || m.isEmpty() ? "未知原因" : m));
+            Ui.ui(() -> cb.fail(m == null || m.isEmpty() ? "下载中断" : m));
+        } finally {
+            if (partV.exists()) partV.delete();
+            if (partA.exists()) partA.delete();
+            if (tmpOut.exists()) tmpOut.delete();
+        }
+    }
+
+    private static void tick(Task task, Progress.Ticket tk, int p, int[] last, String stage,
+                             long done, long total, Cb cb, int[] pct) {
+        if (p < pct[0]) p = pct[0];
+        pct[0] = p;
+        task.pct = p;
+        if (p / 3 == last[0]) return;
+        last[0] = p / 3;
+        tk.update(stage + " " + p + "% · " + Ui.sizeText(done) + " / " + Ui.sizeText(total), p);
+        final int fp = p;
+        Ui.ui(() -> cb.progress(fp));
+    }
+
+    /** 用系统 MediaMuxer 把视频轨和音频轨拼成一个普通 mp4（不依赖 ffmpeg）。 */
+    static boolean mux(File video, File audio, File out) {
+        if (video == null || !video.isFile() || video.length() < 1024) return false;
+        android.media.MediaExtractor ev = new android.media.MediaExtractor();
+        android.media.MediaExtractor ea = new android.media.MediaExtractor();
+        android.media.MediaMuxer mx = null;
+        try {
+            ev.setDataSource(video.getAbsolutePath());
+            int tv = videoTrack(ev);
+            if (tv < 0) return false;
+            int ta = -1;
+            if (audio != null && audio.isFile() && audio.length() > 512) {
+                try {
+                    ea.setDataSource(audio.getAbsolutePath());
+                    ta = audioTrack(ea);
+                } catch (Throwable ignored) {
+                    ta = -1;
+                }
+            }
+            mx = new android.media.MediaMuxer(out.getAbsolutePath(),
+                    android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            int ov = mx.addTrack(ev.getTrackFormat(tv));
+            int oa = ta >= 0 ? mx.addTrack(ea.getTrackFormat(ta)) : -1;
+            mx.start();
+            copyTrack(ev, tv, mx, ov);
+            if (oa >= 0) copyTrack(ea, ta, mx, oa);
+            mx.stop();
+            mx.release();
+            mx = null;
+            return true;
+        } catch (Throwable t) {
+            return false;
+        } finally {
+            try {
+                ev.release();
+            } catch (Throwable ignored) {
+            }
+            try {
+                ea.release();
+            } catch (Throwable ignored) {
+            }
+            if (mx != null) {
+                try {
+                    mx.release();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static int videoTrack(android.media.MediaExtractor ex) {
+        for (int i = 0; i < ex.getTrackCount(); i++) {
+            String m = ex.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME);
+            if (m != null && m.startsWith("video/")) return i;
+        }
+        return -1;
+    }
+
+    private static int audioTrack(android.media.MediaExtractor ex) {
+        for (int i = 0; i < ex.getTrackCount(); i++) {
+            String m = ex.getTrackFormat(i).getString(android.media.MediaFormat.KEY_MIME);
+            if (m != null && m.startsWith("audio/")) return i;
+        }
+        return -1;
+    }
+
+    private static void copyTrack(android.media.MediaExtractor ex, int track,
+                                  android.media.MediaMuxer mx, int outTrack) throws IOException {
+        ex.selectTrack(track);
+        java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocateDirect(1024 * 1024);
+        android.media.MediaCodec.BufferInfo info = new android.media.MediaCodec.BufferInfo();
+        while (true) {
+            info.offset = 0;
+            info.size = ex.readSampleData(buf, 0);
+            if (info.size < 0) break;
+            info.presentationTimeUs = ex.getSampleTime();
+            info.flags = ex.getSampleFlags();
+            mx.writeSampleData(outTrack, buf, info);
+            ex.advance();
+        }
     }
 
     /** 缓存时一并抓封面、弹幕、全部字幕，旁边挂同名文件，播放器直接读。 */
