@@ -1,6 +1,6 @@
 # BiliWatch
 
-> 最新 2.9.244（versionCode 274）+ YouTube 扩展 1.5：下载画质不再卡在 720P——4K/1080P60/HDR 只有 DASH 有，现在要高清时自动分轨下载（视频轨 + 音频轨）并用系统 MediaMuxer 合成 mp4，清晰度列表也把 DASH 档位合进来；本地文件可多选导出到自选路径；媒体中心三类全原生；播放器后台兜底与定时关闭指定时刻照旧。
+> 最新 2.9.245（versionCode 275）：纯瘦身版，功能与前版一致——安装包 434,703 → 430,522 字节；下载的高画质仍走 DASH 分轨 + MediaMuxer 合成。
 
 
 
@@ -28,21 +28,21 @@
 - 后台播放：收音机 / 电视 / 音乐 / 普通视频切后台、熄屏、锁屏都不停；视频类会自动摘掉画面只留声音，回前台接回画面；通知栏与锁屏提供上一集 / 暂停 / 下一集 / 关闭
 - 检查更新：读取 GitHub 上的 `BiliWatch-update` 版本清单，比对 versionCode，下载后校验大小与 SHA-256 再交给系统安装器
 
-## 下载（2.9.244）
+## 下载（2.9.245）
 
 | 平台 | 包 |
 | --- | --- |
-| Android 7.0+（minSdk 24） | [BiliWatch-2.9.244.apk](https://aka.doubaocdn.com/s/yU7jox6uWX) |
-| Android 4.4+（minSdk 19） | [BiliWatch-2.9.244-lite.apk](https://aka.doubaocdn.com/s/k4IGBgmWVl) |
-| YouTube 扩展 | [BiliWatch-YouTube-ext-1.5.apk](https://aka.doubaocdn.com/s/hApVtw9JEh) |
-| Windows x64（内置 JRE） | [BiliWatch-2.9.244-win-x64.zip](https://aka.doubaocdn.com/s/8FXuCssECa) |
-| Debian/Ubuntu | [biliwatch_2.9.244_amd64.deb](https://aka.doubaocdn.com/s/utbYmTBQOx) |
-| 通用便携包（需本机 Java 11+） | [BiliWatch-2.9.244-portable.zip](https://aka.doubaocdn.com/s/2EseQmmV7f) |
-| macOS Intel | [BiliWatch-2.9.244-mac-x64.zip](https://aka.doubaocdn.com/s/5J7SVuVIqN) |
-| macOS Apple 芯片 | [BiliWatch-2.9.244-mac-arm64.zip](https://aka.doubaocdn.com/s/JQFBiCNynn) |
-| 源码 | [BiliWatch-src-2.9.244.tgz](https://aka.doubaocdn.com/s/NfoOnzsVsd) · [BiliWatch-desktop-src-2.9.244.tgz](https://aka.doubaocdn.com/s/3yi9uZJpoK) |
+| Android 7.0+（minSdk 24，430,522 字节） | [BiliWatch-2.9.245.apk](https://aka.doubaocdn.com/s/n8DrerFQei) |
+| Android 4.4+（minSdk 19，438,913 字节） | [BiliWatch-2.9.245-lite.apk](https://aka.doubaocdn.com/s/Tp0QnF7ubd) |
+| YouTube 扩展 | [BiliWatch-YouTube-ext-1.5.apk](https://aka.doubaocdn.com/s/EoANKjKILa) |
+| Windows x64（内置 JRE） | [BiliWatch-2.9.245-win-x64.zip](https://aka.doubaocdn.com/s/zc4MxGZEQC) |
+| Debian/Ubuntu | [biliwatch_2.9.245_amd64.deb](https://aka.doubaocdn.com/s/nE8oKIPnDw) |
+| 通用便携包（需本机 Java 11+） | [BiliWatch-2.9.245-portable.zip](https://aka.doubaocdn.com/s/ktopANBPmq) |
+| macOS Intel | [BiliWatch-2.9.245-mac-x64.zip](https://aka.doubaocdn.com/s/jMaGgg0uQv) |
+| macOS Apple 芯片 | [BiliWatch-2.9.245-mac-arm64.zip](https://aka.doubaocdn.com/s/Ty5ZUGZZfo) |
+| 源码 | [BiliWatch-src-2.9.245.tgz](https://aka.doubaocdn.com/s/2eG6ZhAtXm) · [BiliWatch-desktop-src-2.9.245.tgz](https://aka.doubaocdn.com/s/JIv8ibQGPy) |
 
-全部产物同步在 [Releases](https://github.com/honkainexusanima/BiliWatch-update/releases/tag/v2.9.244)。
+全部产物同步在 [Releases](https://github.com/honkainexusanima/BiliWatch-update/releases/tag/v2.9.245)。
 
 ## 构建
 

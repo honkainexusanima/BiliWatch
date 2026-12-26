@@ -5,12 +5,12 @@
 -keep class com.bili.watch.ScanSessionProvider { *; }
 -keep class * extends android.content.ContentProvider { *; }
 -keep class com.bili.watch.* extends android.app.Activity { <init>(); }
--repackageclasses 'o'
+-repackageclasses ''
 -optimizationpasses 10
 -adaptclassstrings
 -overloadaggressively
 -allowaccessmodification
 -mergeinterfacesaggressively
 -assumenosideeffects class android.util.Log { public static *** *(**); }
--assumenosideeffects class java.lang.Throwable { public void printStackTrace(); }
+-assumenosideeffects class java.lang.Throwable { public void printStackTrace(); public void printStackTrace(java.io.PrintStream); public void printStackTrace(java.io.PrintWriter); }
 -assumenosideeffects class java.io.PrintStream { public void println(...); public void print(...); }
